@@ -59,9 +59,15 @@ public static class Hex
     /// <summary>Attempts to parse a hexadecimal string.</summary>
     public static bool TryDecode(string? hex, out byte[] bytes)
     {
+        if (hex is null)
+        {
+            bytes = [];
+            return false;
+        }
+
         try
         {
-            bytes = hex is null ? [] : Decode(hex);
+            bytes = Decode(hex);
             return true;
         }
         catch (FormatException)

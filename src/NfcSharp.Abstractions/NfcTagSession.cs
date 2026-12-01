@@ -11,6 +11,7 @@ namespace NfcSharp;
 public sealed class NfcTagSession : IAsyncDisposable
 {
     private Func<ValueTask>? _onDispose;
+    private int _disposed;
 
     public NfcTagSession(INfcTag tag, Func<ValueTask>? onDispose = null)
     {
@@ -22,13 +23,17 @@ public sealed class NfcTagSession : IAsyncDisposable
     /// <summary>The tag handle. Only valid until the session is disposed.</summary>
     public INfcTag Tag { get; }
 
-    public bool IsDisposed => _onDispose is null;
+    public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
     /// <summary>Closes the underlying platform session. Safe to call more than once.</summary>
     public async ValueTask DisposeAsync()
     {
-        var dispose = _onDispose;
-        _onDispose = null;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        var dispose = Interlocked.Exchange(ref _onDispose, null);
         if (dispose is not null)
         {
             await dispose().ConfigureAwait(false);
