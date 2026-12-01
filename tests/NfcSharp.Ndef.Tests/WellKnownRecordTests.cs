@@ -88,4 +88,54 @@ public class WellKnownRecordTests
         var record = NdefRecord.CreateExternal("com.example:thing", new byte[] { 1 });
         Assert.Equal(NdefTnf.ExternalType, record.Tnf);
     }
+
+    [Fact]
+    public void Text_parse_rejects_invalid_utf8_odd_utf16_rfu_and_non_ascii_language()
+    {
+        var invalidUtf8 = new NdefRecord(NdefTnf.WellKnown, Encoding.ASCII.GetBytes("T"), [0x02, (byte)'e', (byte)'n', 0xFF, 0xFE]);
+        var oddUtf16 = new NdefRecord(NdefTnf.WellKnown, Encoding.ASCII.GetBytes("T"), [0x82, (byte)'e', (byte)'n', 0x00]);
+        var rfuSet = new NdefRecord(NdefTnf.WellKnown, Encoding.ASCII.GetBytes("T"), [0x42, (byte)'e', (byte)'n', (byte)'x']);
+        var nonAsciiLang = new NdefRecord(NdefTnf.WellKnown, Encoding.ASCII.GetBytes("T"), [0x02, 0x80, (byte)'n', (byte)'x']);
+
+        Assert.False(TextRecord.TryParse(invalidUtf8, out _));
+        Assert.False(TextRecord.TryParse(oddUtf16, out _));
+        Assert.False(TextRecord.TryParse(rfuSet, out _));
+        Assert.False(TextRecord.TryParse(nonAsciiLang, out _));
+    }
+
+    [Fact]
+    public void Text_parse_handles_utf16_be_and_le_boms()
+    {
+        byte[] beWithBom = [0x82, (byte)'e', (byte)'n', 0xFE, 0xFF, 0x00, (byte)'A', 0x00, (byte)'B'];
+        byte[] leWithBom = [0x82, (byte)'e', (byte)'n', 0xFF, 0xFE, (byte)'A', 0x00, (byte)'B', 0x00];
+
+        Assert.True(TextRecord.TryParse(new NdefRecord(NdefTnf.WellKnown, Encoding.ASCII.GetBytes("T"), beWithBom), out var beText));
+        Assert.True(TextRecord.TryParse(new NdefRecord(NdefTnf.WellKnown, Encoding.ASCII.GetBytes("T"), leWithBom), out var leText));
+
+        Assert.Equal("AB", beText!.Text);
+        Assert.Equal("AB", leText!.Text);
+    }
+
+    [Fact]
+    public void Uri_parse_rejects_invalid_utf8()
+    {
+        var invalidUri = new NdefRecord(NdefTnf.WellKnown, Encoding.ASCII.GetBytes("U"), [0x04, 0xFF, 0xFE]);
+
+        Assert.False(UriRecord.TryParse(invalidUri, out _));
+    }
+
+    [Fact]
+    public void NdefRecord_validates_tnf_type_length_ascii_and_well_known_type()
+    {
+        Assert.Throws<ArgumentException>(() => new NdefRecord(NdefTnf.Unchanged));
+        Assert.Throws<ArgumentException>(() => new NdefRecord((NdefTnf)0x80));
+        Assert.Throws<ArgumentException>(() => new NdefRecord(NdefTnf.Unknown, new byte[256]));
+        Assert.Throws<ArgumentException>(() => NdefRecord.CreateMime("text/plain\u00E9", []));
+        Assert.Throws<ArgumentException>(() => NdefRecord.CreateExternal("com.ex\u00E9:thing", []));
+        Assert.Throws<ArgumentException>(() => NdefRecord.CreateAbsoluteUri("https://ex\u00E9.com", []));
+
+        var textRecord = NdefRecord.CreateText("hi");
+        Assert.Throws<ArgumentNullException>(() => textRecord.IsWellKnownType(null!));
+        Assert.False(textRecord.IsWellKnownType("\u0154"));
+    }
 }

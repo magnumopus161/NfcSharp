@@ -12,6 +12,8 @@ public sealed class UriRecord
     /// <summary>The well-known type code for URI records.</summary>
     public const string TypeName = "U";
 
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     /// <summary>
     /// Prefix table indexed by the identifier code stored in the first payload byte.
     /// Index 0 means "no compression".
@@ -128,7 +130,16 @@ public sealed class UriRecord
             return false;
         }
 
-        string suffix = Encoding.UTF8.GetString(payload[1..]);
+        string suffix;
+        try
+        {
+            suffix = StrictUtf8.GetString(payload[1..]);
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
+
         string value = Prefixes[code] + suffix;
         if (!System.Uri.TryCreate(value, UriKind.Absolute, out _))
         {

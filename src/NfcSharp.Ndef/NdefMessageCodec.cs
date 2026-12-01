@@ -82,132 +82,156 @@ public static class NdefMessageCodec
         var chunkTnf = NdefTnf.Unknown;
         byte[] chunkType = [];
         byte[] chunkId = [];
-        var chunkPayload = new MemoryStream();
+        MemoryStream? chunkPayload = null;
 
-        while (offset < data.Length && !sawMessageEnd)
+        try
         {
-            byte flags = data[offset++];
-            var tnf = (NdefTnf)(flags & FlagTnfMask);
-            bool isShort = (flags & FlagShortRecord) != 0;
-            bool hasId = (flags & FlagIdLength) != 0;
-            bool isChunked = (flags & FlagChunk) != 0;
-            bool isMessageBegin = (flags & FlagMessageBegin) != 0;
-            bool isMessageEnd = (flags & FlagMessageEnd) != 0;
-
-            if (isMessageBegin != (records.Count == 0 && !chunkActive))
+            while (offset < data.Length && !sawMessageEnd)
             {
-                throw new NfcProtocolException("NDEF message-begin flag is invalid for this record.");
-            }
+                byte flags = data[offset++];
+                var tnf = (NdefTnf)(flags & FlagTnfMask);
+                bool isShort = (flags & FlagShortRecord) != 0;
+                bool hasId = (flags & FlagIdLength) != 0;
+                bool isChunked = (flags & FlagChunk) != 0;
+                bool isMessageBegin = (flags & FlagMessageBegin) != 0;
+                bool isMessageEnd = (flags & FlagMessageEnd) != 0;
 
-            if (tnf == NdefTnf.Reserved)
-            {
-                throw new NfcProtocolException("NDEF record uses reserved TNF 0x07.");
-            }
+                if (isMessageBegin != (records.Count == 0 && !chunkActive))
+                {
+                    throw new NfcProtocolException("NDEF message-begin flag is invalid for this record.");
+                }
 
-            if (offset >= data.Length)
-            {
-                throw new NfcProtocolException("Truncated NDEF record header.");
-            }
+                if (tnf == NdefTnf.Reserved)
+                {
+                    throw new NfcProtocolException("NDEF record uses reserved TNF 0x07.");
+                }
 
-            byte typeLength = data[offset++];
-
-            int payloadLength;
-            if (isShort)
-            {
                 if (offset >= data.Length)
                 {
-                    throw new NfcProtocolException("Truncated NDEF short record length.");
+                    throw new NfcProtocolException("Truncated NDEF record header.");
                 }
 
-                payloadLength = data[offset++];
-            }
-            else
-            {
-                if (offset + 4 > data.Length)
+                byte typeLength = data[offset++];
+
+                int payloadLength;
+                if (isShort)
                 {
-                    throw new NfcProtocolException("Truncated NDEF record length.");
-                }
+                    if (offset >= data.Length)
+                    {
+                        throw new NfcProtocolException("Truncated NDEF short record length.");
+                    }
 
-                uint raw = BinaryPrimitives.ReadUInt32BigEndian(data[offset..]);
-                offset += 4;
-                if (raw > int.MaxValue)
+                    payloadLength = data[offset++];
+                }
+                else
                 {
-                    throw new NfcProtocolException("NDEF payload length does not fit in memory.");
+                    if (offset + 4 > data.Length)
+                    {
+                        throw new NfcProtocolException("Truncated NDEF record length.");
+                    }
+
+                    uint raw = BinaryPrimitives.ReadUInt32BigEndian(data[offset..]);
+                    offset += 4;
+                    if (raw > int.MaxValue)
+                    {
+                        throw new NfcProtocolException("NDEF payload length does not fit in memory.");
+                    }
+
+                    payloadLength = (int)raw;
                 }
 
-                payloadLength = (int)raw;
-            }
-
-            int idLength = 0;
-            if (hasId)
-            {
-                if (offset >= data.Length)
+                int idLength = 0;
+                if (hasId)
                 {
-                    throw new NfcProtocolException("Truncated NDEF record id length.");
+                    if (offset >= data.Length)
+                    {
+                        throw new NfcProtocolException("Truncated NDEF record id length.");
+                    }
+
+                    idLength = data[offset++];
                 }
 
-                idLength = data[offset++];
-            }
-
-            var required = typeLength + idLength + payloadLength;
-            if (required > data.Length - offset)
-            {
-                throw new NfcProtocolException(
-                    $"NDEF record claims {required} bytes but only {data.Length - offset} remain.");
-            }
-
-            var type = data.Slice(offset, typeLength);
-            offset += typeLength;
-            var id = hasId ? data.Slice(offset, idLength) : default;
-            offset += idLength;
-            var payload = data.Slice(offset, payloadLength);
-            offset += payloadLength;
-
-            if (chunkActive)
-            {
-                if (tnf != NdefTnf.Unchanged || typeLength != 0 || hasId || isMessageBegin)
+                long required = (long)typeLength + idLength + payloadLength;
+                if (required > data.Length - offset)
                 {
                     throw new NfcProtocolException(
-                        "Continuation chunks must use TNF Unchanged and omit type, id, and message-begin.");
+                        $"NDEF record claims {required} bytes but only {data.Length - offset} remain.");
                 }
 
-                chunkPayload.Write(payload);
-                if (!isChunked)
+                var type = data.Slice(offset, typeLength);
+                offset += typeLength;
+                var id = hasId ? data.Slice(offset, idLength) : default;
+                offset += idLength;
+                var payload = data.Slice(offset, payloadLength);
+                offset += payloadLength;
+
+                if (chunkActive)
                 {
-                    CompleteChunkedRecord(records, chunkTnf, chunkType, chunkId, chunkPayload);
-                    chunkActive = false;
+                    if (tnf != NdefTnf.Unchanged || typeLength != 0 || hasId || isMessageBegin)
+                    {
+                        throw new NfcProtocolException(
+                            "Continuation chunks must use TNF Unchanged and omit type, id, and message-begin.");
+                    }
+
+                    chunkPayload!.Write(payload);
+                    if (!isChunked)
+                    {
+                        CompleteChunkedRecord(records, chunkTnf, chunkType, chunkId, chunkPayload);
+                        chunkPayload = null;
+                        chunkActive = false;
+                    }
                 }
-            }
-            else if (isChunked)
-            {
-                if (tnf == NdefTnf.Unchanged)
+                else if (isChunked)
                 {
-                    throw new NfcProtocolException("The first chunk cannot use TNF Unchanged.");
-                }
+                    if (tnf == NdefTnf.Unchanged)
+                    {
+                        throw new NfcProtocolException("The first chunk cannot use TNF Unchanged.");
+                    }
 
-                chunkActive = true;
-                chunkTnf = tnf;
-                chunkType = type.ToArray();
-                chunkId = id.ToArray();
-                chunkPayload = new MemoryStream();
-                chunkPayload.Write(payload);
-            }
-            else
-            {
-                if (tnf == NdefTnf.Unchanged)
+                    if (tnf == NdefTnf.Empty)
+                    {
+                        throw new NfcProtocolException("Empty NDEF records cannot be chunked.");
+                    }
+
+                    if (tnf is NdefTnf.WellKnown or NdefTnf.MediaType or NdefTnf.AbsoluteUri or NdefTnf.ExternalType
+                        && typeLength == 0)
+                    {
+                        throw new NfcProtocolException($"TNF {tnf} requires a non-empty type.");
+                    }
+
+                    chunkActive = true;
+                    chunkTnf = tnf;
+                    chunkType = type.ToArray();
+                    chunkId = id.ToArray();
+                    chunkPayload = new MemoryStream();
+                    chunkPayload.Write(payload);
+                }
+                else
                 {
-                    throw new NfcProtocolException("TNF Unchanged outside a chunked record.");
+                    if (tnf == NdefTnf.Unchanged)
+                    {
+                        throw new NfcProtocolException("TNF Unchanged outside a chunked record.");
+                    }
+
+                    if (tnf == NdefTnf.Empty && hasId)
+                    {
+                        throw new NfcProtocolException("An empty NDEF record cannot carry an id flag.");
+                    }
+
+                    records.Add(CreateDecodedRecord(tnf, type.ToArray(), payload.ToArray(), id.ToArray()));
                 }
 
-                records.Add(new NdefRecord(tnf, type.ToArray(), payload.ToArray(), id.ToArray()));
-            }
+                if (isMessageEnd && (isChunked || chunkActive))
+                {
+                    throw new NfcProtocolException("NDEF message ends inside a chunked record.");
+                }
 
-            if (isMessageEnd && (isChunked || chunkActive))
-            {
-                throw new NfcProtocolException("NDEF message ends inside a chunked record.");
+                sawMessageEnd = isMessageEnd;
             }
-
-            sawMessageEnd = isMessageEnd;
+        }
+        finally
+        {
+            chunkPayload?.Dispose();
         }
 
         if (chunkActive)
@@ -240,8 +264,24 @@ public static class NdefMessageCodec
         byte[] id,
         MemoryStream payload)
     {
-        records.Add(new NdefRecord(tnf, type, payload.ToArray(), id));
+        records.Add(CreateDecodedRecord(tnf, type, payload.ToArray(), id));
         payload.Dispose();
+    }
+
+    private static NdefRecord CreateDecodedRecord(
+        NdefTnf tnf,
+        byte[] type,
+        byte[] payload,
+        byte[] id)
+    {
+        try
+        {
+            return new NdefRecord(tnf, type, payload, id);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new NfcProtocolException(exception.Message, exception);
+        }
     }
 
     private static void EncodeChunk(

@@ -142,4 +142,71 @@ public class NdefMessageCodecTests
 
         Assert.Equal(left, right);
     }
+
+    [Fact]
+    public void Encodes_and_decodes_chunked_single_record()
+    {
+        var payload = Enumerable.Range(0, 10).Select(i => (byte)i).ToArray();
+        var record = new NdefRecord(
+            NdefTnf.ExternalType,
+            Encoding.ASCII.GetBytes("com.example:chunk"),
+            payload,
+            new byte[] { 0x42 });
+        var message = new NdefMessage(record);
+
+        var encoded = NdefMessageCodec.Encode(message, maxChunkPayloadSize: 4);
+
+        // First chunk: MB=1, ME=0, CF=1, SR=1, IL=1, TNF=ExternalType (0x04) => 0xBC
+        Assert.Equal(0xBC, encoded[0]);
+        // Final message parses back to the exact original message
+        Assert.Equal(message, NdefMessage.Parse(encoded));
+    }
+
+    [Fact]
+    public void Encodes_and_decodes_chunked_multi_record_message_with_short_and_long_chunks()
+    {
+        var first = NdefRecord.CreateText("hello");
+        var middlePayload = Enumerable.Range(0, 600).Select(i => (byte)(i & 0xFF)).ToArray();
+        var middle = new NdefRecord(NdefTnf.MediaType, Encoding.ASCII.GetBytes("application/octet-stream"), middlePayload, new byte[] { 1, 2 });
+        var last = NdefRecord.CreateUri("https://example.com");
+        var message = new NdefMessage(first, middle, last);
+
+        var shortChunkEncoded = NdefMessageCodec.Encode(message, maxChunkPayloadSize: 128);
+        var longChunkEncoded = NdefMessageCodec.Encode(message, maxChunkPayloadSize: 300);
+
+        Assert.Equal(message, NdefMessage.Parse(shortChunkEncoded));
+        Assert.Equal(message, NdefMessage.Parse(longChunkEncoded));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public void Encode_with_non_positive_chunk_size_throws(int maxChunkPayloadSize)
+    {
+        var message = NdefMessage.FromText("hello");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => NdefMessageCodec.Encode(message, maxChunkPayloadSize));
+    }
+
+    [Theory]
+    [InlineData("B501015801B6000102")] // Continuation chunk has MB set
+    [InlineData("B50101580155000102")] // Continuation chunk uses TNF Unknown instead of Unchanged
+    [InlineData("B5010158015601015902")] // Continuation chunk carries non-empty Type
+    [InlineData("B5010158015E0001010902")] // Continuation chunk carries IL flag and ID
+    [InlineData("F501015801")] // ME set on initial chunk (CF=1)
+    [InlineData("B50101580176000102")] // ME set on middle chunk with CF=1
+    [InlineData("B00000560000")] // Chunked Empty record
+    [InlineData("C1017FFFFFFF54")] // Integer overflow in required length calculation
+    [InlineData("D10000")] // WellKnown with empty Type
+    [InlineData("D0010054")] // Empty with Type
+    [InlineData("D0000141")] // Empty with Payload
+    [InlineData("D8000000")] // Empty with IL flag
+    public void Rejects_malformed_or_overflowing_records_cleanly(string hex)
+    {
+        var bytes = Hex.Decode(hex);
+
+        Assert.False(NdefMessage.TryParse(bytes, out var parsed));
+        Assert.Null(parsed);
+        Assert.Throws<NfcProtocolException>(() => NdefMessage.Parse(bytes));
+    }
 }

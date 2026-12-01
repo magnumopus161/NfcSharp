@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace NfcSharp.Ndef;
 
 /// <summary>
@@ -48,7 +46,13 @@ public sealed class NdefMessageBuilder
     public NdefMessageBuilder AddRange(IEnumerable<NdefRecord> records)
     {
         ArgumentNullException.ThrowIfNull(records);
-        _records.AddRange(records);
+        var snapshot = records.ToArray();
+        foreach (var record in snapshot)
+        {
+            ArgumentNullException.ThrowIfNull(record, nameof(records));
+        }
+
+        _records.AddRange(snapshot);
         return this;
     }
 
@@ -133,7 +137,7 @@ public sealed class NdefRecordBuilder
     public NdefRecordBuilder WithType(string asciiType)
     {
         ArgumentNullException.ThrowIfNull(asciiType);
-        _type = Encoding.ASCII.GetBytes(asciiType);
+        _type = NdefRecord.EncodeAscii(asciiType, nameof(asciiType));
         return this;
     }
 

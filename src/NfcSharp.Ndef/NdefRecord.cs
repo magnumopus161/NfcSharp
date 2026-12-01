@@ -5,6 +5,9 @@ namespace NfcSharp.Ndef;
 /// <summary>A single NDEF record: a type, an optional id and an opaque payload.</summary>
 public sealed class NdefRecord : IEquatable<NdefRecord>
 {
+    /// <summary>Maximum type length accepted when encoding.</summary>
+    public const int MaxTypeLength = 255;
+
     /// <summary>Maximum id length accepted when encoding.</summary>
     public const int MaxIdLength = 255;
 
@@ -18,9 +21,14 @@ public sealed class NdefRecord : IEquatable<NdefRecord>
         payload ??= [];
         id ??= [];
 
-        if (tnf == NdefTnf.Reserved)
+        if (tnf is NdefTnf.Reserved or NdefTnf.Unchanged || (byte)tnf > (byte)NdefTnf.Unknown)
         {
-            throw new ArgumentException("TNF 0x07 is reserved and cannot be encoded.", nameof(tnf));
+            throw new ArgumentException($"TNF 0x{(byte)tnf:X2} ({tnf}) cannot be encoded on a standalone NDEF record.", nameof(tnf));
+        }
+
+        if (type.Length > MaxTypeLength)
+        {
+            throw new ArgumentException($"NDEF record types cannot exceed {MaxTypeLength} bytes.", nameof(type));
         }
 
         if (id.Length > MaxIdLength)
@@ -78,7 +86,7 @@ public sealed class NdefRecord : IEquatable<NdefRecord>
     public static NdefRecord CreateMime(string mediaType, ReadOnlySpan<byte> payload)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
-        return new NdefRecord(NdefTnf.MediaType, Encoding.ASCII.GetBytes(mediaType), payload.ToArray());
+        return new NdefRecord(NdefTnf.MediaType, EncodeAscii(mediaType, nameof(mediaType)), payload.ToArray());
     }
 
     /// <summary>Creates a media type record carrying UTF-8 text.</summary>
@@ -102,14 +110,14 @@ public sealed class NdefRecord : IEquatable<NdefRecord>
                 "External types must be of the form 'domain:type'.", nameof(externalType));
         }
 
-        return new NdefRecord(NdefTnf.ExternalType, Encoding.ASCII.GetBytes(externalType), payload.ToArray());
+        return new NdefRecord(NdefTnf.ExternalType, EncodeAscii(externalType, nameof(externalType)), payload.ToArray());
     }
 
     /// <summary>Creates an <see href="https://datatracker.ietf.org/doc/html/rfc3986">RFC 3986</see> absolute URI type record.</summary>
     public static NdefRecord CreateAbsoluteUri(string uri, ReadOnlySpan<byte> payload)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
-        return new NdefRecord(NdefTnf.AbsoluteUri, Encoding.ASCII.GetBytes(uri), payload.ToArray());
+        return new NdefRecord(NdefTnf.AbsoluteUri, EncodeAscii(uri, nameof(uri)), payload.ToArray());
     }
 
     /// <summary>Creates an opaque record whose type is not interpreted.</summary>
@@ -119,6 +127,8 @@ public sealed class NdefRecord : IEquatable<NdefRecord>
     /// <summary>Returns true when this record is the given well-known type.</summary>
     public bool IsWellKnownType(string type)
     {
+        ArgumentNullException.ThrowIfNull(type);
+
         if (Tnf != NdefTnf.WellKnown || Type.Length != type.Length)
         {
             return false;
@@ -126,13 +136,23 @@ public sealed class NdefRecord : IEquatable<NdefRecord>
 
         for (var i = 0; i < type.Length; i++)
         {
-            if (Type.Span[i] != (byte)type[i])
+            if (type[i] > 0x7F || Type.Span[i] != (byte)type[i])
             {
                 return false;
             }
         }
 
         return true;
+    }
+
+    internal static byte[] EncodeAscii(string value, string paramName)
+    {
+        if (!Ascii.IsValid(value))
+        {
+            throw new ArgumentException("NDEF type strings must contain ASCII characters only.", paramName);
+        }
+
+        return Encoding.ASCII.GetBytes(value);
     }
 
     public bool Equals(NdefRecord? other)

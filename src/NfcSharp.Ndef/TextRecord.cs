@@ -12,7 +12,12 @@ public sealed class TextRecord
     public const string TypeName = "T";
 
     private const byte Utf16Flag = 0x80;
+    private const byte ReservedFlag = 0x40;
     private const byte LanguageLengthMask = 0x3F;
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+    private static readonly UnicodeEncoding StrictUtf16Be = new(bigEndian: true, byteOrderMark: false, throwOnInvalidBytes: true);
+    private static readonly UnicodeEncoding StrictUtf16Le = new(bigEndian: false, byteOrderMark: false, throwOnInvalidBytes: true);
 
     public TextRecord(string text, string language = "en", bool utf16 = false)
     {
@@ -85,6 +90,11 @@ public sealed class TextRecord
         }
 
         byte status = payload[0];
+        if ((status & ReservedFlag) != 0)
+        {
+            return false;
+        }
+
         bool isUtf16 = (status & Utf16Flag) != 0;
         int languageLength = status & LanguageLengthMask;
         if (1 + languageLength > payload.Length)
@@ -92,9 +102,41 @@ public sealed class TextRecord
             return false;
         }
 
-        string language = Encoding.ASCII.GetString(payload.Slice(1, languageLength));
+        var languageSlice = payload.Slice(1, languageLength);
+        if (!Ascii.IsValid(languageSlice))
+        {
+            return false;
+        }
+
+        string language = Encoding.ASCII.GetString(languageSlice);
         var textBytes = payload[(1 + languageLength)..];
-        var encoding = isUtf16 ? Encoding.BigEndianUnicode : Encoding.UTF8;
+        Encoding encoding;
+        if (isUtf16)
+        {
+            if ((textBytes.Length & 1) != 0)
+            {
+                return false;
+            }
+
+            if (textBytes.Length >= 2 && textBytes[0] == 0xFE && textBytes[1] == 0xFF)
+            {
+                textBytes = textBytes[2..];
+                encoding = StrictUtf16Be;
+            }
+            else if (textBytes.Length >= 2 && textBytes[0] == 0xFF && textBytes[1] == 0xFE)
+            {
+                textBytes = textBytes[2..];
+                encoding = StrictUtf16Le;
+            }
+            else
+            {
+                encoding = StrictUtf16Be;
+            }
+        }
+        else
+        {
+            encoding = StrictUtf8;
+        }
 
         try
         {

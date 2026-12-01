@@ -115,4 +115,38 @@ public class NdefTlvTests
     {
         Assert.False(NdefCapabilityContainer.TryParse(new byte[] { 0x00, 0x10, 0x12, 0x00 }, out _));
     }
+
+    [Fact]
+    public void Encode_rejects_messages_over_tlv_limit()
+    {
+        var payload = new byte[NdefTlvCodec.MaxMessageLength + 1];
+        var message = new NdefMessage(NdefRecord.CreateUnknown([0x58], payload));
+
+        Assert.Throws<NfcProtocolException>(() => NdefTlvCodec.Encode(message, 70000));
+    }
+
+    [Theory]
+    [InlineData("03")]
+    [InlineData("03FF00")]
+    [InlineData("03FFFF")]
+    [InlineData("03100102")]
+    public void TryRead_throws_on_truncated_or_invalid_ndef_tlv(string hex)
+    {
+        var bytes = Hex.Decode(hex);
+
+        Assert.Throws<NfcProtocolException>(() => NdefTlvCodec.TryRead(bytes, out _, out _));
+    }
+
+    [Fact]
+    public void Capability_container_checks_low_nibble_and_validates_capacity_multiple_of_8()
+    {
+        Assert.True(NdefCapabilityContainer.TryParse([0xE1, 0x10, 0x12, 0x80], out var writable));
+        Assert.True(writable.IsWritable);
+
+        Assert.True(NdefCapabilityContainer.TryParse([0xE1, 0x10, 0x12, 0x8F], out var readOnly));
+        Assert.False(readOnly.IsWritable);
+
+        var invalid = new NdefCapabilityContainer { Version = 0x10, Capacity = 100, IsWritable = true };
+        Assert.Throws<InvalidOperationException>(() => invalid.ToByteArray());
+    }
 }

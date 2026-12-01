@@ -24,12 +24,15 @@ public static class NdefTlvCodec
 {
     private const byte ExtendedLengthMarker = 0xFF;
 
+    /// <summary>Maximum NDEF message length representable in a Type 2 TLV (0xFFFE; 0xFFFF is reserved).</summary>
+    public const int MaxMessageLength = 0xFFFE;
+
     /// <summary>
     /// Scans a Type 2 memory image (starting at the first byte after the capability
     /// container) for an NDEF TLV and decodes its message.
     /// </summary>
     /// <returns>False when the image contains no NDEF TLV at all.</returns>
-    /// <exception cref="NfcProtocolException">An NDEF TLV was found but its message is malformed.</exception>
+    /// <exception cref="NfcProtocolException">An NDEF TLV was found but its length or message is malformed.</exception>
     public static bool TryRead(
         ReadOnlySpan<byte> memory,
         out NdefMessage? message,
@@ -51,11 +54,32 @@ public static class NdefTlvCodec
 
             if (!TryReadLength(memory, ref offset, out var length))
             {
+                if (tag == NdefTlv.Ndef)
+                {
+                    throw new NfcProtocolException("Truncated NDEF TLV length.");
+                }
+
+                break;
+            }
+
+            if (length == 0xFFFF)
+            {
+                if (tag == NdefTlv.Ndef)
+                {
+                    throw new NfcProtocolException("NDEF TLV uses reserved length 0xFFFF.");
+                }
+
                 break;
             }
 
             if (length > memory.Length - offset)
             {
+                if (tag == NdefTlv.Ndef)
+                {
+                    throw new NfcProtocolException(
+                        $"NDEF TLV claims {length} byte(s) but only {memory.Length - offset} remain.");
+                }
+
                 break;
             }
 
@@ -93,6 +117,11 @@ public static class NdefTlvCodec
         }
 
         byte[] body = message is null ? [] : NdefMessageCodec.Encode(message);
+        if (body.Length > MaxMessageLength)
+        {
+            throw new NfcProtocolException(
+                $"NDEF message length {body.Length} exceeds maximum Type 2 TLV length ({MaxMessageLength}).");
+        }
 
         var lengthFieldSize = body.Length <= 254 ? 1 : 3;
         var required = 1 + lengthFieldSize + body.Length;

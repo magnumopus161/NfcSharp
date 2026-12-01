@@ -79,6 +79,16 @@ public class NdefMessageBuilderTests
         Assert.Throws<ArgumentException>(() => builder.AddText("x", new string('a', 64)));
         Assert.Equal(0, builder.Count);
     }
+
+    [Fact]
+    public void AddRange_rejects_null_elements_eagerly_without_partial_mutation()
+    {
+        var builder = new NdefMessageBuilder().AddText("first");
+
+        Assert.ThrowsAny<ArgumentException>(() =>
+            builder.AddRange([NdefRecord.CreateText("second"), null!]));
+        Assert.Equal(1, builder.Count);
+    }
 }
 
 public class NdefRecordBuilderTests
@@ -117,6 +127,12 @@ public class NdefRecordBuilderTests
         var builder = new NdefRecordBuilder().WithTnf(NdefTnf.WellKnown);
 
         Assert.Throws<ArgumentException>(() => builder.Build());
+    }
+
+    [Fact]
+    public void WithType_rejects_non_ascii()
+    {
+        Assert.Throws<ArgumentException>(() => new NdefRecordBuilder().WithType("text/\u00E9"));
     }
 }
 

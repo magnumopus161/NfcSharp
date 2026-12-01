@@ -55,7 +55,7 @@ public readonly record struct NdefCapabilityContainer
             Capacity = memory[2] * 8,
             // 0x00 = read/write, 0x0F = read-only. Anything else is vendor specific;
             // treat it as writable only when the low nibble is zero.
-            IsWritable = access == 0x00,
+            IsWritable = (access & 0x0F) == 0x00,
         };
 
         return container.Capacity > 0;
@@ -64,11 +64,12 @@ public readonly record struct NdefCapabilityContainer
     /// <summary>Serializes the four CC bytes.</summary>
     public byte[] ToByteArray()
     {
-        var capacity = Capacity / 8;
-        if (capacity is <= 0 or > byte.MaxValue)
+        if (Capacity <= 0 || Capacity % 8 != 0 || Capacity / 8 > byte.MaxValue)
         {
             throw new InvalidOperationException($"Capacity {Capacity} cannot be represented in a Type 2 CC.");
         }
+
+        var capacity = Capacity / 8;
 
         return
         [

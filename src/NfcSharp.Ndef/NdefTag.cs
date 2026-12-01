@@ -40,6 +40,13 @@ public sealed class NdefTag : INdefTag
             throw new NfcProtocolException("The tag does not contain a valid NDEF capability container.");
         }
 
+        var availableMemory = _memory.Size - NdefCapabilityContainer.Size;
+        if (container.Capacity > availableMemory)
+        {
+            throw new NfcProtocolException(
+                $"Capability container capacity ({container.Capacity} bytes) exceeds NDEF memory size ({availableMemory} bytes).");
+        }
+
         var info = new NdefTagInfo(
             container.Capacity,
             container.IsWritable ? NdefTagStatus.ReadWrite : NdefTagStatus.ReadOnly);
@@ -80,9 +87,10 @@ public sealed class NdefTag : INdefTag
     public async Task MakeReadOnlyAsync(CancellationToken cancellationToken = default)
     {
         await _memory.MakeReadOnlyAsync(cancellationToken).ConfigureAwait(false);
-        _cachedInfo = new NdefTagInfo(
-            _cachedInfo?.MaxMessageLength ?? 0,
-            NdefTagStatus.ReadOnly);
+        if (_cachedInfo is { } cached)
+        {
+            _cachedInfo = cached with { Status = NdefTagStatus.ReadOnly };
+        }
     }
 
     /// <summary>Re-reads the container state, for example after another writer touched the tag.</summary>
