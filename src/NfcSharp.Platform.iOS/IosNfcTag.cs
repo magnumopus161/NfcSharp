@@ -73,6 +73,7 @@ public sealed class IosNfcTag : INfcTag
                 => new IosIso7816Transceiver(isoDep),
 
             NFCTagType.Iso15693 when _tag.AsNFCIso15693Tag is { } vicinity
+                && (OperatingSystem.IsIOSVersionAtLeast(14) || OperatingSystem.IsMacCatalystVersionAtLeast(14))
                 => new IosIso15693Transceiver(vicinity),
 
             _ => null,
@@ -81,7 +82,9 @@ public sealed class IosNfcTag : INfcTag
 
     private static NfcTechnology MapTechnologies(INFCTag tag) => tag.Type switch
     {
-        NFCTagType.MiFare => NfcTechnology.NfcA | NfcTechnology.MifareUltralight | NfcTechnology.Ndef,
+        NFCTagType.MiFare => tag.AsNFCMiFareTag?.MifareFamily == NFCMiFareFamily.Ultralight
+            ? NfcTechnology.NfcA | NfcTechnology.MifareUltralight | NfcTechnology.Ndef
+            : NfcTechnology.NfcA | NfcTechnology.Ndef,
         NFCTagType.Iso7816Compatible => NfcTechnology.IsoDep | NfcTechnology.Ndef,
         NFCTagType.Iso15693 => NfcTechnology.NfcV | NfcTechnology.Ndef,
         NFCTagType.FeliCa => NfcTechnology.NfcF,
@@ -95,6 +98,7 @@ public sealed class IosNfcTag : INfcTag
             NFCTagType.MiFare => tag.AsNFCMiFareTag?.Identifier,
             NFCTagType.Iso7816Compatible => tag.AsNFCIso7816Tag?.Identifier,
             NFCTagType.Iso15693 => tag.AsNFCIso15693Tag?.Identifier,
+            NFCTagType.FeliCa => tag.AsNFCFeliCaTag?.CurrentIdm,
             _ => null,
         };
 

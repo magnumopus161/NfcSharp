@@ -39,18 +39,32 @@ public sealed class IosNdefTag : NdefTagContract
 
     public async Task<NdefTagInfo> GetInfoAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var completion = NewCompletion<(NFCNdefStatus Status, int Capacity)>();
         using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
 
         _tag.QueryNdefStatus((status, capacity, error) =>
         {
-            if (error is not null)
+            try
             {
-                completion.TrySetException(IosNfcErrors.Translate(error));
-                return;
-            }
+                if (error is not null)
+                {
+                    completion.TrySetException(IosNfcErrors.Translate(error));
+                    return;
+                }
 
-            completion.TrySetResult((status, checked((int)capacity.ToUInt32())));
+                var maxLength = status == NFCNdefStatus.NotSupported
+                    ? 0
+                    : capacity > (nuint)int.MaxValue
+                        ? int.MaxValue
+                        : (int)capacity;
+                completion.TrySetResult((status, maxLength));
+            }
+            catch (Exception exception)
+            {
+                completion.TrySetException(exception);
+            }
         });
 
         var (nativeStatus, maxLength) = await completion.Task.ConfigureAwait(false);
@@ -67,18 +81,35 @@ public sealed class IosNdefTag : NdefTagContract
 
     public async Task<NdefMessage?> ReadAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var completion = NewCompletion<NFCNdefMessage?>();
         using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
 
         _tag.ReadNdef((message, error) =>
         {
-            if (error is not null)
+            try
             {
-                completion.TrySetException(IosNfcErrors.Translate(error));
-                return;
-            }
+                if (error is not null)
+                {
+                    if (IosNfcErrors.IsZeroLengthNdefError(error))
+                    {
+                        completion.TrySetResult(null);
+                    }
+                    else
+                    {
+                        completion.TrySetException(IosNfcErrors.Translate(error));
+                    }
 
-            completion.TrySetResult(message);
+                    return;
+                }
+
+                completion.TrySetResult(message);
+            }
+            catch (Exception exception)
+            {
+                completion.TrySetException(exception);
+            }
         });
 
         var native = await completion.Task.ConfigureAwait(false);
@@ -88,6 +119,7 @@ public sealed class IosNdefTag : NdefTagContract
     public async Task WriteAsync(NdefMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var native = new NFCNdefMessage(message.Records.Select(ToNative).ToArray());
         var completion = NewCompletion<bool>();
@@ -95,13 +127,20 @@ public sealed class IosNdefTag : NdefTagContract
 
         _tag.WriteNdef(native, error =>
         {
-            if (error is not null)
+            try
             {
-                completion.TrySetException(IosNfcErrors.Translate(error));
+                if (error is not null)
+                {
+                    completion.TrySetException(IosNfcErrors.Translate(error));
+                }
+                else
+                {
+                    completion.TrySetResult(true);
+                }
             }
-            else
+            catch (Exception exception)
             {
-                completion.TrySetResult(true);
+                completion.TrySetException(exception);
             }
         });
 
@@ -110,18 +149,27 @@ public sealed class IosNdefTag : NdefTagContract
 
     public async Task MakeReadOnlyAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         var completion = NewCompletion<bool>();
         using var registration = cancellationToken.Register(() => completion.TrySetCanceled(cancellationToken));
 
         _tag.WriteLock(error =>
         {
-            if (error is not null)
+            try
             {
-                completion.TrySetException(IosNfcErrors.Translate(error));
+                if (error is not null)
+                {
+                    completion.TrySetException(IosNfcErrors.Translate(error));
+                }
+                else
+                {
+                    completion.TrySetResult(true);
+                }
             }
-            else
+            catch (Exception exception)
             {
-                completion.TrySetResult(true);
+                completion.TrySetException(exception);
             }
         });
 
@@ -131,8 +179,13 @@ public sealed class IosNdefTag : NdefTagContract
     private static TaskCompletionSource<T> NewCompletion<T>()
         => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private static NdefMessage ToManaged(NFCNdefMessage message)
+    private static NdefMessage? ToManaged(NFCNdefMessage message)
     {
+        if (message.Records is null || message.Records.Length == 0)
+        {
+            return null;
+        }
+
         var records = new List<NdefRecord>(message.Records.Length);
         foreach (var payload in message.Records)
         {
@@ -153,10 +206,17 @@ public sealed class IosNdefTag : NdefTagContract
             || (tnf == NdefTnf.Empty && (type.Length > 0 || id.Length > 0 || data.Length > 0)))
         {
             // Records in these shapes cannot be represented by the strict NdefRecord ctor.
-            return new NdefRecord(NdefTnf.Unknown, type, data, id);
+            tnf = NdefTnf.Unknown;
         }
 
-        return new NdefRecord(tnf, type, data, id);
+        try
+        {
+            return new NdefRecord(tnf, type, data, id);
+        }
+        catch (ArgumentException exception)
+        {
+            throw new NfcProtocolException("CoreNFC returned a malformed NDEF record.", exception);
+        }
     }
 
     private static NFCNdefPayload ToNative(NdefRecord record)
