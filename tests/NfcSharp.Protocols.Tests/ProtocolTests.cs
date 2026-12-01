@@ -106,3 +106,78 @@ public class ApduTests
         Assert.Throws<NfcProtocolException>(() => ApduResponse.Parse(new byte[] { 0x90 }));
     }
 }
+
+public class Iso15693Tests
+{
+    [Fact]
+    public void Builds_frame_with_crc()
+    {
+        var frame = Iso15693Frame.Build(Iso15693RequestFlags.HighDataRate, Iso15693Commands.GetSystemInformation);
+
+        Assert.Equal(4, frame.Length);
+        Assert.Equal(0x02, frame[0]); // high data rate, per ISO/IEC 15693-3
+        Assert.Equal(0x2B, frame[1]);
+        Assert.True(Crc16.Validate(frame));
+    }
+
+    [Fact]
+    public void Builds_addressed_frame_with_crc8()
+    {
+        var uid = new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
+
+        var frame = Iso15693Frame.BuildAddressed(
+            Iso15693RequestFlags.HighDataRate, Iso15693Commands.ReadSingleBlock, uid, new byte[] { 0x04 });
+
+        Assert.Equal((byte)(Iso15693RequestFlags.HighDataRate | Iso15693RequestFlags.Addressed), frame[0]);
+        Assert.Equal(uid, frame.AsSpan(2, 8).ToArray());
+        Assert.Equal(Iso15693Crc.Crc8(uid), frame[10]);
+        Assert.Equal(0x04, frame[11]);
+        Assert.True(Crc16.Validate(frame));
+    }
+
+    [Fact]
+    public void Parses_system_information()
+    {
+        var payload = new List<byte>
+        {
+            0x00,                   // response flags
+            0x07,                   // DSFID + AFI + memory size
+            0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, // UID
+            0x00,                   // DSFID
+            0x00,                   // AFI
+            0x04,                   // block size
+            0x23,                   // block count - 1 => 36 blocks
+        };
+
+        var frame = Crc16.WithCrc(payload.ToArray());
+
+        var info = Iso15693SystemInformation.Parse(frame);
+
+        Assert.Equal(4, info.BlockSize);
+        Assert.Equal(36, info.BlockCount);
+        Assert.Equal(144, info.MemorySize);
+        Assert.Equal(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 }, info.Uid.Span.ToArray());
+    }
+
+    [Fact]
+    public void Rejects_response_with_error_flag()
+    {
+        var payload = new byte[] { 0x01, 0x0F };
+        var frame = Crc16.WithCrc(payload);
+
+        var exception = Assert.Throws<NfcProtocolException>(
+            () => Iso15693Frame.ReadResponseFlags(payload, out _));
+        Assert.Contains("0F", exception.Message, StringComparison.OrdinalIgnoreCase);
+
+        Assert.True(Crc16.Validate(frame));
+    }
+
+    [Fact]
+    public void Rejects_corrupted_response()
+    {
+        var frame = Crc16.WithCrc(new byte[] { 0x00, 0x07, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0x23 });
+        frame[^1] ^= 0x01;
+
+        Assert.Throws<NfcProtocolException>(() => Iso15693SystemInformation.Parse(frame));
+    }
+}
