@@ -43,21 +43,16 @@ public sealed class Iso15693SystemInformation
             throw new NfcProtocolException("ISO 15693 response has an invalid CRC.");
         }
 
+        Iso15693Frame.ReadResponseFlags(payload, out _);
+
         if (payload.Length < 10)
         {
             throw new NfcProtocolException($"ISO 15693 system information is too short ({payload.Length} bytes).");
         }
 
-        Iso15693Frame.ReadResponseFlags(payload, out _);
-
         // payload[0] = response flags
         var infoFlags = payload[1];
         var offset = 2;
-
-        if (payload.Length < offset + 8)
-        {
-            throw new NfcProtocolException("ISO 15693 system information is missing the UID.");
-        }
 
         var uid = new NfcUid(payload.Slice(offset, 8));
         offset += 8;
@@ -80,8 +75,8 @@ public sealed class Iso15693SystemInformation
 
         if ((infoFlags & FlagMemorySize) != 0)
         {
-            blockSize = ReadByte(payload, ref offset, "block size");
             blockCount = ReadByte(payload, ref offset, "block count") + 1;
+            blockSize = (ReadByte(payload, ref offset, "block size") & 0x1F) + 1;
         }
 
         if ((infoFlags & FlagIcReference) != 0)

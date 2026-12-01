@@ -37,7 +37,7 @@ public enum Iso15693RequestFlags : byte
     Option = 0x40,
 }
 
-/// <summary>ISO/IEC 15693 response flags (second to last frame byte before the CRC).</summary>
+/// <summary>ISO/IEC 15693 response flags (first byte of every response frame).</summary>
 [Flags]
 public enum Iso15693ResponseFlags : byte
 {
@@ -89,7 +89,7 @@ public static class Iso15693Frame
         return Crc16.WithCrc(frame);
     }
 
-    /// <summary>Builds an addressed request carrying the 8 byte UID and its CRC8.</summary>
+    /// <summary>Builds an addressed request carrying the 8 byte UID.</summary>
     public static byte[] BuildAddressed(
         Iso15693RequestFlags flags,
         byte command,
@@ -101,10 +101,9 @@ public static class Iso15693Frame
             throw new ArgumentException("ISO 15693 UIDs are exactly eight bytes.", nameof(uid));
         }
 
-        var payload = new byte[8 + 1 + parameters.Length];
+        var payload = new byte[8 + parameters.Length];
         uid.CopyTo(payload);
-        payload[8] = Iso15693Crc.Crc8(uid);
-        parameters.CopyTo(payload.AsSpan(9));
+        parameters.CopyTo(payload.AsSpan(8));
 
         return Build(flags | Iso15693RequestFlags.Addressed, command, payload);
     }
@@ -139,10 +138,10 @@ public static class Iso15693Frame
     }
 }
 
-/// <summary>CRC8 as used by ISO/IEC 15693 for the UID in addressed frames.</summary>
+/// <summary>CRC8 helper (non-reflected <c>0x1D</c>). Note: ISO/IEC 15693-3 addressed requests do not append CRC8 to the UID.</summary>
 public static class Iso15693Crc
 {
-    /// <summary>CRC8 with polynomial <c>x^8 + x^4 + x^3 + x^2 + 1</c> (0x8C reflected).</summary>
+    /// <summary>CRC8 with polynomial <c>x^8 + x^4 + x^3 + x^2 + 1</c> (non-reflected 0x1D), initial 0xFF, final complement.</summary>
     public static byte Crc8(ReadOnlySpan<byte> data)
     {
         var crc = (byte)0xFF;

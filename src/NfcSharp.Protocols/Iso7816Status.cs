@@ -30,7 +30,7 @@ public static class Iso7816Status
         DataNotFound => "referenced data not found",
         InstructionNotSupported => "instruction not supported",
         ClassNotSupported => "class not supported",
-        0x61 => "more data available",
+        >= 0x6100 and <= 0x61FF => "more data available",
         _ => "unknown status",
     };
 }

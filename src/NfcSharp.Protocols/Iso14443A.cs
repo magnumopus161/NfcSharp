@@ -24,12 +24,18 @@ public static class Iso14443A
     /// <summary>WUPA / wake-up command (<c>52</c>).</summary>
     public const byte WakeUpA = 0x52;
 
-    /// <summary>Bit 6 of the SAK announces ISO/IEC 14443-4 (and therefore ISO 7816-4) support.</summary>
+    /// <summary>Bit 3 (0x04) indicates UID incomplete (more cascade levels follow).</summary>
+    public const byte SakCascadeFlag = 0x04;
+
+    /// <summary>Bit 6 (0x20) of the SAK announces ISO/IEC 14443-4 (and therefore ISO 7816-4) support.</summary>
     public const byte SakIsoDepFlag = 0x20;
 
-    /// <summary>True when the SAK reports ISO/IEC 14443-4 compliance.</summary>
-    public static bool IsIsoDepCompliant(byte sak) => (sak & SakIsoDepFlag) != 0;
+    /// <summary>Bit 7 (0x40) of the SAK announces ISO/IEC 18092 (NFC-DEP) transport support.</summary>
+    public const byte SakNfcDepFlag = 0x40;
 
-    /// <summary>True when the SAK reports ISO/IEC 18092 (NFC) compliance.</summary>
-    public static bool IsNfcCompliant(byte sak) => (sak & 0x10) != 0;
+    /// <summary>True when the SAK is complete and reports ISO/IEC 14443-4 compliance.</summary>
+    public static bool IsIsoDepCompliant(byte sak) => (sak & SakCascadeFlag) == 0 && (sak & SakIsoDepFlag) != 0;
+
+    /// <summary>True when the SAK is complete and reports ISO/IEC 18092 (NFC-DEP) compliance.</summary>
+    public static bool IsNfcCompliant(byte sak) => (sak & SakCascadeFlag) == 0 && (sak & SakNfcDepFlag) != 0;
 }

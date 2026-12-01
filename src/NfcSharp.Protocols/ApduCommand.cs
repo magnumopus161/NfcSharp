@@ -16,10 +16,10 @@ public sealed class ApduCommand
             throw new ArgumentException("Short APDUs carry at most 255 data bytes.", nameof(data));
         }
 
-        if (expectedLength is < 0 or > 256)
+        if (expectedLength is <= 0 or > 256)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(expectedLength), expectedLength, "Le must be between 0 and 256 (256 encodes as 0x00).");
+                nameof(expectedLength), expectedLength, "Le must be between 1 and 256 (256 encodes as 0x00), or null for no Le.");
         }
 
         Cla = cla;
