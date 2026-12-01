@@ -5,7 +5,7 @@ using Android.Nfc.Tech;
 namespace NfcSharp.Platform.Android;
 
 /// <summary>Android <see cref="INfcTag"/> backed by <see cref="Tag"/>.</summary>
-public sealed class AndroidNfcTag : INfcTag
+public sealed class AndroidNfcTag : INfcTag, IDisposable
 {
     private readonly Tag _tag;
     private INfcTransceiver? _transceiver;
@@ -57,43 +57,42 @@ public sealed class AndroidNfcTag : INfcTag
         return false;
     }
 
+    public void Dispose()
+    {
+        (_transceiver as IDisposable)?.Dispose();
+        (_ndefTag as IDisposable)?.Dispose();
+    }
+
     private INfcTransceiver? CreateTransceiver()
     {
-        try
+        if (Technologies.HasFlag(NfcTechnology.IsoDep) && IsoDep.Get(_tag) is { } isoDep)
         {
-            if (Technologies.HasFlag(NfcTechnology.IsoDep) && IsoDep.Get(_tag) is { } isoDep)
-            {
-                return new AndroidIsoDepTransceiver(isoDep);
-            }
-
-            if (Technologies.HasFlag(NfcTechnology.NfcA) && NfcA.Get(_tag) is { } nfcA)
-            {
-                return new AndroidNfcATransceiver(nfcA);
-            }
-
-            if (Technologies.HasFlag(NfcTechnology.NfcV) && NfcV.Get(_tag) is { } nfcV)
-            {
-                return new AndroidNfcVTransceiver(nfcV);
-            }
-
-            if (Technologies.HasFlag(NfcTechnology.NfcB) && NfcB.Get(_tag) is { } nfcB)
-            {
-                return new AndroidNfcBTransceiver(nfcB);
-            }
-
-            if (Technologies.HasFlag(NfcTechnology.NfcF) && NfcF.Get(_tag) is { } nfcF)
-            {
-                return new AndroidNfcFTransceiver(nfcF);
-            }
-
-            if (Technologies.HasFlag(NfcTechnology.MifareUltralight) && MifareUltralight.Get(_tag) is { } ultralight)
-            {
-                return new AndroidMifareUltralightTransceiver(ultralight);
-            }
+            return new AndroidIsoDepTransceiver(isoDep);
         }
-        catch (Java.IO.IOException)
+
+        if (Technologies.HasFlag(NfcTechnology.NfcA) && NfcA.Get(_tag) is { } nfcA)
         {
-            throw new NfcTagLostException("The tag disappeared while connecting.");
+            return new AndroidNfcATransceiver(nfcA);
+        }
+
+        if (Technologies.HasFlag(NfcTechnology.NfcV) && NfcV.Get(_tag) is { } nfcV)
+        {
+            return new AndroidNfcVTransceiver(nfcV);
+        }
+
+        if (Technologies.HasFlag(NfcTechnology.NfcB) && NfcB.Get(_tag) is { } nfcB)
+        {
+            return new AndroidNfcBTransceiver(nfcB);
+        }
+
+        if (Technologies.HasFlag(NfcTechnology.NfcF) && NfcF.Get(_tag) is { } nfcF)
+        {
+            return new AndroidNfcFTransceiver(nfcF);
+        }
+
+        if (Technologies.HasFlag(NfcTechnology.MifareUltralight) && MifareUltralight.Get(_tag) is { } ultralight)
+        {
+            return new AndroidMifareUltralightTransceiver(ultralight);
         }
 
         return null;

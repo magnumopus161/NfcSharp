@@ -23,6 +23,7 @@ public sealed class AndroidNfcScanner : INfcScanner
 
     private readonly Activity _activity;
     private readonly NfcAdapter? _adapter;
+    private readonly object _gate = new();
     private bool _readerModeEnabled;
 
     public AndroidNfcScanner(Activity activity)
@@ -40,23 +41,28 @@ public sealed class AndroidNfcScanner : INfcScanner
         NfcScanOptions? options = null,
         CancellationToken cancellationToken = default)
     {
-        options ??= NfcScanOptions.Default;
+        options = (options ?? NfcScanOptions.Default).Validate();
+        cancellationToken.ThrowIfCancellationRequested();
         EnsureAvailable();
 
-        var completion = new TaskCompletionSource<INfcTag>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var callback = new SingleShotCallback(tag => completion.TrySetResult(new AndroidNfcTag(tag)));
+        var completion = new TaskCompletionSource<AndroidNfcTag>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callback = new SingleShotCallback(tag =>
+        {
+            var wrapped = new AndroidNfcTag(tag);
+            if (!completion.TrySetResult(wrapped))
+            {
+                wrapped.Dispose();
+            }
+        });
 
         EnableReaderMode(callback, options);
 
         try
         {
             using var registration = cancellationToken.Register(() =>
-            {
-                DisableReaderMode();
-                completion.TrySetCanceled(cancellationToken);
-            });
+                completion.TrySetCanceled(cancellationToken));
 
-            INfcTag tag;
+            AndroidNfcTag tag;
             if (options.Timeout == System.Threading.Timeout.InfiniteTimeSpan)
             {
                 tag = await completion.Task.ConfigureAwait(false);
@@ -75,11 +81,21 @@ public sealed class AndroidNfcScanner : INfcScanner
             }
 
             // Reader mode stays enabled until the caller disposes the session.
-            return new NfcTagSession(tag, DisposeSessionAsync);
+            return new NfcTagSession(tag, () =>
+            {
+                tag.Dispose();
+                DisableReaderMode();
+                return ValueTask.CompletedTask;
+            });
         }
         catch
         {
             DisableReaderMode();
+            if (completion.Task.IsCompletedSuccessfully)
+            {
+                (await completion.Task.ConfigureAwait(false)).Dispose();
+            }
+
             throw;
         }
     }
@@ -88,10 +104,11 @@ public sealed class AndroidNfcScanner : INfcScanner
         NfcScanOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        options ??= NfcScanOptions.Default;
+        options = (options ?? NfcScanOptions.Default).Validate();
+        cancellationToken.ThrowIfCancellationRequested();
         EnsureAvailable();
 
-        var channel = Channel.CreateUnbounded<INfcTag>(new UnboundedChannelOptions
+        var channel = Channel.CreateUnbounded<AndroidNfcTag>(new UnboundedChannelOptions
         {
             SingleReader = true,
             SingleWriter = false,
@@ -104,24 +121,26 @@ public sealed class AndroidNfcScanner : INfcScanner
         {
             await foreach (var tag in channel.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
             {
-                // The scanner owns reader mode; individual sessions are no-ops.
-                yield return new NfcTagSession(tag);
+                // The scanner owns reader mode; disposing a session only closes that tag's tech handles.
+                yield return new NfcTagSession(tag, () =>
+                {
+                    tag.Dispose();
+                    return ValueTask.CompletedTask;
+                });
             }
         }
         finally
         {
             DisableReaderMode();
             channel.Writer.TryComplete();
+            while (channel.Reader.TryRead(out var leftover))
+            {
+                leftover.Dispose();
+            }
         }
     }
 
     public ValueTask DisposeAsync()
-    {
-        DisableReaderMode();
-        return ValueTask.CompletedTask;
-    }
-
-    private ValueTask DisposeSessionAsync()
     {
         DisableReaderMode();
         return ValueTask.CompletedTask;
@@ -142,25 +161,33 @@ public sealed class AndroidNfcScanner : INfcScanner
 
     private void EnableReaderMode(NfcAdapter.IReaderCallback callback, NfcScanOptions options)
     {
-        if (_readerModeEnabled)
+        lock (_gate)
         {
-            throw new InvalidOperationException("An NFC scan session is already running for this activity.");
+            if (_readerModeEnabled)
+            {
+                throw new InvalidOperationException("An NFC scan session is already running for this activity.");
+            }
+
+            using var extras = new Bundle();
+            extras.PutInt(NfcAdapter.ExtraReaderPresenceCheckDelay, PresenceCheckDelayMilliseconds);
+
+            _adapter!.EnableReaderMode(_activity, callback, ToReaderFlags(options.Polling), extras);
+            _readerModeEnabled = true;
         }
-
-        var extras = new Bundle();
-        extras.PutInt(NfcAdapter.ExtraReaderPresenceCheckDelay, PresenceCheckDelayMilliseconds);
-
-        _adapter!.EnableReaderMode(_activity, callback, ToReaderFlags(options.Polling), extras);
-        _readerModeEnabled = true;
     }
 
     private void DisableReaderMode()
-    {        if (!_readerModeEnabled)
+    {
+        lock (_gate)
         {
-            return;
+            if (!_readerModeEnabled)
+            {
+                return;
+            }
+
+            _readerModeEnabled = false;
         }
 
-        _readerModeEnabled = false;
         try
         {
             _adapter?.DisableReaderMode(_activity);
@@ -173,7 +200,7 @@ public sealed class AndroidNfcScanner : INfcScanner
 
     private static NfcReaderFlags ToReaderFlags(NfcPollTechnology polling)
     {
-        var flags = NfcReaderFlags.NoPlatformSounds | NfcReaderFlags.SkipNdefCheck;
+        var flags = NfcReaderFlags.NoPlatformSounds;
 
         if (polling.HasFlag(NfcPollTechnology.Iso14443A))
         {
@@ -216,15 +243,19 @@ public sealed class AndroidNfcScanner : INfcScanner
 
     private sealed class StreamingCallback : Java.Lang.Object, NfcAdapter.IReaderCallback
     {
-        private readonly ChannelWriter<INfcTag> _writer;
+        private readonly ChannelWriter<AndroidNfcTag> _writer;
 
-        public StreamingCallback(ChannelWriter<INfcTag> writer) => _writer = writer;
+        public StreamingCallback(ChannelWriter<AndroidNfcTag> writer) => _writer = writer;
 
         public void OnTagDiscovered(Tag? tag)
         {
             if (tag is not null)
             {
-                _writer.TryWrite(new AndroidNfcTag(tag));
+                var wrapped = new AndroidNfcTag(tag);
+                if (!_writer.TryWrite(wrapped))
+                {
+                    wrapped.Dispose();
+                }
             }
         }
     }

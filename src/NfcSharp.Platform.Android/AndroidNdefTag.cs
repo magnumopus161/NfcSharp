@@ -13,11 +13,11 @@ namespace NfcSharp.Platform.Android;
 /// <summary>
 /// NDEF capability over the Android <c>Ndef</c> / <c>NdefFormatable</c> technologies.
 /// </summary>
-public sealed class AndroidNdefTag : NdefTagContract
+public sealed class AndroidNdefTag : NdefTagContract, IDisposable
 {
     private readonly Tag _tag;
-    private readonly AndroidNfc? _ndef;
-    private readonly AndroidNdefFormatable? _formatable;
+    private AndroidNfc? _ndef;
+    private AndroidNdefFormatable? _formatable;
 
     private AndroidNdefTag(Tag tag, AndroidNfc? ndef, AndroidNdefFormatable? formatable)
     {
@@ -41,68 +41,102 @@ public sealed class AndroidNdefTag : NdefTagContract
         return formatable is not null ? new AndroidNdefTag(tag, null, formatable) : null;
     }
 
-    public Task<NdefTagInfo> GetInfoAsync(CancellationToken cancellationToken = default)
+    public async Task<NdefTagInfo> GetInfoAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         if (_ndef is null)
         {
-            return Task.FromResult(new NdefTagInfo(0, NdefTagStatus.Uninitialized));
-        }
-
-        Connect(_ndef);
-        var status = _ndef.IsWritable ? NdefTagStatus.ReadWrite : NdefTagStatus.ReadOnly;
-        return Task.FromResult(new NdefTagInfo(_ndef.MaxSize, status));
-    }
-
-    public Task<NfcMessage?> ReadAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (_ndef is null)
-        {
-            return Task.FromResult<NfcMessage?>(null);
-        }
-
-        Connect(_ndef);
-        var raw = _ndef.NdefMessage;
-        if (raw is null)
-        {
-            return Task.FromResult<NfcMessage?>(null);
+            return new NdefTagInfo(0, NdefTagStatus.Uninitialized);
         }
 
         try
         {
-            return Task.FromResult<NfcMessage?>(NfcMessage.Parse(raw.ToByteArray()));
+            return await Task.Run(() =>
+            {
+                Connect(_ndef);
+                var status = _ndef.IsWritable ? NdefTagStatus.ReadWrite : NdefTagStatus.ReadOnly;
+                return new NdefTagInfo(_ndef.MaxSize, status);
+            }, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception exception) when (exception is NfcException or System.FormatException)
+        catch (NfcException)
+        {
+            throw;
+        }
+        catch (Java.IO.IOException exception)
+        {
+            throw new NfcTagLostException("Could not connect to the NDEF tag.", exception);
+        }
+    }
+
+    public async Task<NfcMessage?> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (_ndef is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var rawBytes = await Task.Run(() =>
+            {
+                Connect(_ndef);
+                return _ndef.NdefMessage?.ToByteArray();
+            }, cancellationToken).ConfigureAwait(false);
+
+            return rawBytes is null ? null : NfcMessage.Parse(rawBytes);
+        }
+        catch (NfcException)
+        {
+            throw;
+        }
+        catch (Java.IO.IOException exception)
+        {
+            throw new NfcTagLostException("Could not read the NDEF tag.", exception);
+        }
+        catch (Exception exception) when (exception is global::Android.Nfc.FormatException or System.FormatException)
         {
             throw new NfcProtocolException("Android returned a malformed NDEF message.", exception);
         }
     }
 
-    public Task WriteAsync(NfcMessage message, CancellationToken cancellationToken = default)
+    public async Task WriteAsync(NfcMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var androidMessage = new AndroidNdefMessage(message.ToByteArray());
-
         try
         {
-            if (_ndef is not null)
+            var encoded = message.ToByteArray();
+            await Task.Run(() =>
             {
-                Connect(_ndef);
-                _ndef.WriteNdefMessage(androidMessage);
-                return Task.CompletedTask;
-            }
+                using var androidMessage = new AndroidNdefMessage(encoded);
 
-            if (_formatable is not null)
-            {
-                Connect(_formatable);
-                _formatable.Format(androidMessage);
-                return Task.CompletedTask;
-            }
+                if (_ndef is not null)
+                {
+                    Connect(_ndef);
+                    _ndef.WriteNdefMessage(androidMessage);
+                    return;
+                }
+
+                if (_formatable is not null)
+                {
+                    Connect(_formatable);
+                    _formatable.Format(androidMessage);
+                    AndroidTransceive.CloseSafely(_formatable);
+                    _formatable = null;
+                    _ndef = AndroidNfc.Get(_tag);
+                    return;
+                }
+
+                throw new NfcUnsupportedException("The tag is not NDEF capable.");
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (NfcException)
+        {
+            throw;
         }
         catch (Java.IO.IOException exception)
         {
@@ -112,29 +146,44 @@ public sealed class AndroidNdefTag : NdefTagContract
         {
             throw new NfcProtocolException($"Android rejected the NDEF message: {exception.Message}", exception);
         }
-
-        throw new NfcUnsupportedException("The tag is not NDEF capable.");
     }
 
-    public Task MakeReadOnlyAsync(CancellationToken cancellationToken = default)
+    public async Task MakeReadOnlyAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         try
         {
-            if (_ndef is not null)
+            await Task.Run(() =>
             {
-                Connect(_ndef);
-                _ndef.MakeReadOnly();
-                return Task.CompletedTask;
-            }
+                if (_ndef is not null)
+                {
+                    Connect(_ndef);
+                    if (!_ndef.MakeReadOnly())
+                    {
+                        throw new NfcProtocolException("Android could not lock the NDEF tag read-only.");
+                    }
 
-            if (_formatable is not null)
-            {
-                Connect(_formatable);
-                _formatable.FormatReadOnly(new AndroidNdefMessage(new byte[] { 0xD0, 0x00, 0x00 }));
-                return Task.CompletedTask;
-            }
+                    return;
+                }
+
+                if (_formatable is not null)
+                {
+                    Connect(_formatable);
+                    using var emptyMessage = new AndroidNdefMessage(new byte[] { 0xD0, 0x00, 0x00 });
+                    _formatable.FormatReadOnly(emptyMessage);
+                    AndroidTransceive.CloseSafely(_formatable);
+                    _formatable = null;
+                    _ndef = AndroidNfc.Get(_tag);
+                    return;
+                }
+
+                throw new NfcUnsupportedException("The tag is not NDEF capable.");
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (NfcException)
+        {
+            throw;
         }
         catch (Java.IO.IOException exception)
         {
@@ -144,15 +193,22 @@ public sealed class AndroidNdefTag : NdefTagContract
         {
             throw new NfcProtocolException($"Android rejected the NDEF format: {exception.Message}", exception);
         }
+    }
 
-        throw new NfcUnsupportedException("The tag is not NDEF capable.");
+    public void Dispose()
+    {
+        AndroidTransceive.CloseSafely(_ndef);
+        AndroidTransceive.CloseSafely(_formatable);
     }
 
     private static void Connect(ITagTechnology tech)
     {
         try
         {
-            tech.Connect();
+            if (!tech.IsConnected)
+            {
+                tech.Connect();
+            }
         }
         catch (Java.IO.IOException exception)
         {

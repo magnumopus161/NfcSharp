@@ -2,159 +2,72 @@ using Android.Nfc.Tech;
 
 namespace NfcSharp.Platform.Android;
 
+internal abstract class AndroidTechTransceiver(ITagTechnology tech) : INfcTransceiver, IDisposable
+{
+    protected ITagTechnology Tech { get; } = tech;
+
+    public virtual NfcCrcHandling CrcHandling => NfcCrcHandling.Transparent;
+
+    public abstract Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default);
+
+    public void Dispose() => AndroidTransceive.CloseSafely(Tech);
+}
+
 /// <summary>
 /// NfcA transceiver. The Android NFC controller appends and validates CRC_A, so the
 /// transport is <see cref="NfcCrcHandling.Transparent"/>.
 /// </summary>
-internal sealed class AndroidNfcATransceiver : INfcTransceiver
+internal sealed class AndroidNfcATransceiver(NfcA tech) : AndroidTechTransceiver(tech)
 {
-    private readonly NfcA _tech;
-
-    public AndroidNfcATransceiver(NfcA tech)
-    {
-        _tech = tech;
-        try
-        {
-            _tech.Connect();
-        }
-        catch (Java.IO.IOException)
-        {
-            throw new NfcTagLostException("Could not connect to the NfcA tag.");
-        }
-    }
-
-    public NfcCrcHandling CrcHandling => NfcCrcHandling.Transparent;
-
-    public Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
-        => AndroidTransceive.RunAsync(_tech.Transceive!, frame, cancellationToken);
+    public override Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
+        => AndroidTransceive.RunAsync(Tech, tech.Transceive!, frame, cancellationToken);
 }
 
 /// <summary>ISO-DEP (ISO 14443-4) transceiver; carries APDUs, never CRCs.</summary>
-internal sealed class AndroidIsoDepTransceiver : INfcTransceiver
+internal sealed class AndroidIsoDepTransceiver(IsoDep tech) : AndroidTechTransceiver(tech)
 {
-    private readonly IsoDep _tech;
-
-    public AndroidIsoDepTransceiver(IsoDep tech)
-    {
-        _tech = tech;
-        try
-        {
-            _tech.Connect();
-        }
-        catch (Java.IO.IOException)
-        {
-            throw new NfcTagLostException("Could not connect to the ISO-DEP tag.");
-        }
-    }
-
-    public NfcCrcHandling CrcHandling => NfcCrcHandling.Transparent;
-
-    public Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
-        => AndroidTransceive.RunAsync(_tech.Transceive!, frame, cancellationToken);
+    public override Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
+        => AndroidTransceive.RunAsync(Tech, tech.Transceive!, frame, cancellationToken);
 }
 
 /// <summary>
-/// NfcV (ISO 15693) transceiver. Android expects the caller to append the CRC and
-/// returns the CRC in the response, hence <see cref="NfcCrcHandling.None"/>.
+/// NfcV (ISO 15693) transceiver. Android appends the CRC on send and strips it from
+/// responses, so the transport is <see cref="NfcCrcHandling.Transparent"/>.
 /// </summary>
-internal sealed class AndroidNfcVTransceiver : INfcTransceiver
+internal sealed class AndroidNfcVTransceiver(NfcV tech) : AndroidTechTransceiver(tech)
 {
-    private readonly NfcV _tech;
-
-    public AndroidNfcVTransceiver(NfcV tech)
-    {
-        _tech = tech;
-        try
-        {
-            _tech.Connect();
-        }
-        catch (Java.IO.IOException)
-        {
-            throw new NfcTagLostException("Could not connect to the NfcV tag.");
-        }
-    }
-
-    public NfcCrcHandling CrcHandling => NfcCrcHandling.None;
-
-    public Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
-        => AndroidTransceive.RunAsync(_tech.Transceive!, frame, cancellationToken);
+    public override Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
+        => AndroidTransceive.RunAsync(Tech, tech.Transceive!, frame, cancellationToken);
 }
 
 /// <summary>NfcB transceiver.</summary>
-internal sealed class AndroidNfcBTransceiver : INfcTransceiver
+internal sealed class AndroidNfcBTransceiver(NfcB tech) : AndroidTechTransceiver(tech)
 {
-    private readonly NfcB _tech;
-
-    public AndroidNfcBTransceiver(NfcB tech)
-    {
-        _tech = tech;
-        try
-        {
-            _tech.Connect();
-        }
-        catch (Java.IO.IOException)
-        {
-            throw new NfcTagLostException("Could not connect to the NfcB tag.");
-        }
-    }
-
-    public NfcCrcHandling CrcHandling => NfcCrcHandling.Transparent;
-
-    public Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
-        => AndroidTransceive.RunAsync(_tech.Transceive!, frame, cancellationToken);
+    public override Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
+        => AndroidTransceive.RunAsync(Tech, tech.Transceive!, frame, cancellationToken);
 }
 
-/// <summary>NfcF (FeliCa) transceiver; frames carry their own length and CRC.</summary>
-internal sealed class AndroidNfcFTransceiver : INfcTransceiver
+/// <summary>
+/// NfcF (FeliCa) transceiver. The Android NFC controller appends and validates the CRC,
+/// so the transport is <see cref="NfcCrcHandling.Transparent"/>.
+/// </summary>
+internal sealed class AndroidNfcFTransceiver(NfcF tech) : AndroidTechTransceiver(tech)
 {
-    private readonly NfcF _tech;
-
-    public AndroidNfcFTransceiver(NfcF tech)
-    {
-        _tech = tech;
-        try
-        {
-            _tech.Connect();
-        }
-        catch (Java.IO.IOException)
-        {
-            throw new NfcTagLostException("Could not connect to the NfcF tag.");
-        }
-    }
-
-    public NfcCrcHandling CrcHandling => NfcCrcHandling.Transparent;
-
-    public Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
-        => AndroidTransceive.RunAsync(_tech.Transceive!, frame, cancellationToken);
+    public override Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
+        => AndroidTransceive.RunAsync(Tech, tech.Transceive!, frame, cancellationToken);
 }
 
 /// <summary>MIFARE Ultralight transceiver (the legacy, page oriented API).</summary>
-internal sealed class AndroidMifareUltralightTransceiver : INfcTransceiver
+internal sealed class AndroidMifareUltralightTransceiver(MifareUltralight tech) : AndroidTechTransceiver(tech)
 {
-    private readonly MifareUltralight _tech;
-
-    public AndroidMifareUltralightTransceiver(MifareUltralight tech)
-    {
-        _tech = tech;
-        try
-        {
-            _tech.Connect();
-        }
-        catch (Java.IO.IOException)
-        {
-            throw new NfcTagLostException("Could not connect to the MIFARE Ultralight tag.");
-        }
-    }
-
-    public NfcCrcHandling CrcHandling => NfcCrcHandling.Transparent;
-
-    public Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
-        => AndroidTransceive.RunAsync(_tech.Transceive!, frame, cancellationToken);
+    public override Task<byte[]> TransceiveAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
+        => AndroidTransceive.RunAsync(Tech, tech.Transceive!, frame, cancellationToken);
 }
 
 internal static class AndroidTransceive
 {
     public static async Task<byte[]> RunAsync(
+        ITagTechnology tech,
         Func<byte[], byte[]> transceive,
         ReadOnlyMemory<byte> frame,
         CancellationToken cancellationToken)
@@ -162,8 +75,16 @@ internal static class AndroidTransceive
         cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            var response = await Task.Run(() => transceive(frame.ToArray()), cancellationToken)
-                .ConfigureAwait(false);
+            var payload = frame.ToArray();
+            var response = await Task.Run(() =>
+            {
+                if (!tech.IsConnected)
+                {
+                    tech.Connect();
+                }
+
+                return transceive(payload);
+            }, cancellationToken).ConfigureAwait(false);
             return response ?? [];
         }
         catch (Java.IO.IOException exception)
@@ -173,6 +94,30 @@ internal static class AndroidTransceive
         catch (Java.Lang.Exception exception)
         {
             throw new NfcProtocolException($"Android rejected the frame: {exception.Message}", exception);
+        }
+    }
+
+    public static void CloseSafely(ITagTechnology? tech)
+    {
+        if (tech is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (tech.IsConnected)
+            {
+                tech.Close();
+            }
+        }
+        catch (Java.IO.IOException)
+        {
+            // Tag already out of field or closed.
+        }
+        catch (Java.Lang.Exception)
+        {
+            // Ignore teardown failures.
         }
     }
 }
