@@ -43,7 +43,7 @@ tag.IsLost = true;                            // next transceive throws NfcTagLo
 ```
 
 It is both `INfcTag` and `INfcTransceiver`, so it also answers
-`TryGetCapability<INfcTransceiver>` and `GetCapability`. The handler receives the raw
+`TryGetCapability<INfcTransceiver>`. The handler receives the raw
 request frame and returns the raw response frame; `FakeFrame.WithCrc(handling, payload)`
 builds a CRC-framed response when the fake is configured with `CrcHandling.None`.
 

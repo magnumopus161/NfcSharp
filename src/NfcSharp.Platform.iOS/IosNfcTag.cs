@@ -57,29 +57,6 @@ public sealed class IosNfcTag : INfcTag
         return false;
     }
 
-    public object? GetCapability(Type capabilityType)
-    {
-        ArgumentNullException.ThrowIfNull(capabilityType);
-        if (capabilityType.IsInstanceOfType(this))
-        {
-            return this;
-        }
-
-        if (capabilityType == typeof(INfcTransceiver))
-        {
-            _transceiver ??= CreateTransceiver();
-            return _transceiver;
-        }
-
-        if (capabilityType == typeof(NdefTagContract))
-        {
-            _ndefTag ??= IosNdefTag.TryCreate(_tag);
-            return _ndefTag;
-        }
-
-        return null;
-    }
-
     private INfcTransceiver? CreateTransceiver()
     {
         if (!_tag.Available)
@@ -156,12 +133,6 @@ public sealed class IosNdefOnlyTag : INfcTag, NdefTagContract
 
         capability = null;
         return false;
-    }
-
-    public object? GetCapability(Type capabilityType)
-    {
-        ArgumentNullException.ThrowIfNull(capabilityType);
-        return capabilityType.IsInstanceOfType(this) ? this : null;
     }
 
     public Task<Ndef.NdefTagInfo> GetInfoAsync(CancellationToken cancellationToken = default)

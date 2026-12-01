@@ -20,4 +20,15 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
 
+  <!--
+    The portable libraries are compiled with the trimming and native AOT analyzers on,
+    so any reflection or dynamic-code dependency fails the build instead of surfacing
+    only when a consumer publishes with PublishAot. The mobile backends are excluded:
+    they wrap platform bindings that the analyzers cannot model, and they are already
+    trimmed/AOT-compiled by their own toolchains. Test projects are not published.
+  -->
+  <PropertyGroup Condition="!$(MSBuildProjectName.StartsWith('NfcSharp.Platform.')) and !$(MSBuildProjectName.EndsWith('.Tests'))">
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
 </Project>

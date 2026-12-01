@@ -21,7 +21,6 @@ NfcUid Uid
 NfcTechnology Technologies
 string? PlatformTagType
 TryGetCapability<T>(out T?)
-GetCapability(Type)
 ```
 
 Optional features are **capability objects**, not methods on the tag. A tag that

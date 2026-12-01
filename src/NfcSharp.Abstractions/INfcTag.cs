@@ -10,7 +10,10 @@ namespace NfcSharp;
 /// a technology bitmap and a capability lookup. Optional features (raw transceive,
 /// NDEF, ISO 7816, ISO 15693) are exposed as separate capability objects so that a
 /// platform never has to throw <see cref="NotImplementedException"/> for features it
-/// cannot support.
+/// cannot support. Capabilities are resolved through the generic
+/// <see cref="TryGetCapability{T}"/> only; there is deliberately no
+/// <see cref="Type"/>-based overload, because a statically known capability set is what
+/// lets the trimmer and the native AOT compiler keep the implementations.
 /// </remarks>
 public interface INfcTag
 {
@@ -28,9 +31,6 @@ public interface INfcTag
     /// </summary>
     bool TryGetCapability<T>([NotNullWhen(true)] out T? capability)
         where T : class;
-
-    /// <summary>Gets an optional capability by type, or <see langword="null"/>.</summary>
-    object? GetCapability(Type capabilityType);
 }
 
 /// <summary>Convenience accessors for <see cref="INfcTag"/> capabilities.</summary>

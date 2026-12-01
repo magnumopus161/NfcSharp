@@ -52,12 +52,6 @@ public sealed class FakeNfcTag : INfcTag, INfcTransceiver
         return false;
     }
 
-    public object? GetCapability(Type capabilityType)
-    {
-        ArgumentNullException.ThrowIfNull(capabilityType);
-        return capabilityType.IsInstanceOfType(this) ? this : null;
-    }
-
     public Task<byte[]> TransceiveAsync(
         ReadOnlyMemory<byte> frame,
         CancellationToken cancellationToken = default)

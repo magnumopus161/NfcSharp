@@ -57,29 +57,6 @@ public sealed class AndroidNfcTag : INfcTag
         return false;
     }
 
-    public object? GetCapability(Type capabilityType)
-    {
-        ArgumentNullException.ThrowIfNull(capabilityType);
-        if (capabilityType.IsInstanceOfType(this))
-        {
-            return this;
-        }
-
-        if (capabilityType == typeof(INfcTransceiver))
-        {
-            _transceiver ??= CreateTransceiver();
-            return _transceiver;
-        }
-
-        if (capabilityType == typeof(global::NfcSharp.Ndef.INdefTag))
-        {
-            _ndefTag ??= AndroidNdefTag.TryCreate(_tag);
-            return _ndefTag;
-        }
-
-        return null;
-    }
-
     private INfcTransceiver? CreateTransceiver()
     {
         try

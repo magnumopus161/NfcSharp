@@ -65,6 +65,11 @@ which produce a useful `NfcUnsupportedException` naming the UID and platform typ
 This keeps `NfcSharp.Platform.iOS` honest: `NFCNDEFReaderSession` tags only carry
 NDEF, so `IosNdefOnlyTag` exposes `INdefTag` and nothing else.
 
+The lookup is generic on purpose. There is no `GetCapability(Type)` overload: a
+`Type`-based call hides the capability set from the trimmer and the native AOT
+compiler, while `TryGetCapability<T>` is a statically visible instantiation. The
+portable projects build with `IsAotCompatible` enabled so this stays true.
+
 ### 2. The session owns the tag
 
 Both Android reader mode and CoreNFC invalidate a tag when their session ends. A tag

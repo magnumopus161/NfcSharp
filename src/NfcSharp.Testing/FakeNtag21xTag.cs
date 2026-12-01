@@ -120,23 +120,6 @@ public sealed class FakeNtag21xTag : INfcTag, INfcTransceiver
         return false;
     }
 
-    public object? GetCapability(Type capabilityType)
-    {
-        ArgumentNullException.ThrowIfNull(capabilityType);
-        if (capabilityType.IsInstanceOfType(this))
-        {
-            return this;
-        }
-
-        if (capabilityType == typeof(INdefTag))
-        {
-            _ndefTag ??= new NdefTag(new Ntag21xNdefMemory(Driver));
-            return _ndefTag;
-        }
-
-        return null;
-    }
-
     /// <summary>Overrides the 32 byte ECC signature returned by <c>READ_SIG</c>.</summary>
     public void SetSignature(ReadOnlySpan<byte> signature)
     {

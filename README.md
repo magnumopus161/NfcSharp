@@ -39,6 +39,9 @@ Console.WriteLine(UriRecord.Parse(parsed.Records[0]).Uri);     // https://exampl
   instead of throwing `NotImplementedException`.
 - **Deterministic testing** — in-memory tags, a full NTAG21x emulator and a fake
   scanner let the whole stack run under `dotnet test`.
+- **Native AOT and trimming safe** — no reflection, `Activator`, `dynamic` or run-time
+  serialization; the portable projects build with `IsAotCompatible` and the trim/AOT
+  analyzers on, so a regression fails the build instead of the publish.
 
 ## Packages
 
