@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>NfcSharp.Ndef</RootNamespace>
+    <AssemblyName>NfcSharp.Ndef</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackageId>NfcSharp.Ndef</PackageId>
+    <Description>NDEF message model, binary codec, well-known records and Type 2 TLV storage.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NfcSharp.Abstractions\NfcSharp.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

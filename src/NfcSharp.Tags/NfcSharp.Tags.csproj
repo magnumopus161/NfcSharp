@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>NfcSharp.Tags</RootNamespace>
+    <AssemblyName>NfcSharp.Tags</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackageId>NfcSharp.Tags</PackageId>
+    <Description>Tag drivers, starting with the NXP NTAG21x family (NTAG213/215/216).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NfcSharp.Abstractions\NfcSharp.Abstractions.csproj" />
+    <ProjectReference Include="..\NfcSharp.Ndef\NfcSharp.Ndef.csproj" />
+    <ProjectReference Include="..\NfcSharp.Protocols\NfcSharp.Protocols.csproj" />
+  </ItemGroup>
+
+</Project>

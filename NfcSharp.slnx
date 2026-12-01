@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NfcSharp.Abstractions/NfcSharp.Abstractions.csproj" />
+    <Project Path="src/NfcSharp.Ndef/NfcSharp.Ndef.csproj" />
+    <Project Path="src/NfcSharp.Protocols/NfcSharp.Protocols.csproj" />
+    <Project Path="src/NfcSharp.Tags/NfcSharp.Tags.csproj" />
+    <Project Path="src/NfcSharp.Testing/NfcSharp.Testing.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NfcSharp.Ndef.Tests/NfcSharp.Ndef.Tests.csproj" />
+    <Project Path="tests/NfcSharp.Protocols.Tests/NfcSharp.Protocols.Tests.csproj" />
+    <Project Path="tests/NfcSharp.Tags.Tests/NfcSharp.Tags.Tests.csproj" />
+  </Folder>
+</Solution>

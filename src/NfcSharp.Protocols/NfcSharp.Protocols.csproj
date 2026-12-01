@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>NfcSharp.Protocols</RootNamespace>
+    <AssemblyName>NfcSharp.Protocols</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackageId>NfcSharp.Protocols</PackageId>
+    <Description>Wire formats for NFC: CRC, APDU, ISO 14443-3A and ISO 15693 framing.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NfcSharp.Abstractions\NfcSharp.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

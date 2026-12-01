@@ -1,0 +1,14 @@
+# Normalize line endings for a cross-platform .NET repository.
+# Text files are stored with LF; binary files are left untouched.
+* text=auto
+
+*.cs        text eol=lf
+*.csproj    text eol=lf
+*.props     text eol=lf
+*.targets   text eol=lf
+*.slnx      text eol=lf
+*.json      text eol=lf
+*.md        text eol=lf
+*.editorconfig text eol=lf
+*.gitignore text eol=lf
+*.gitattributes text eol=lf
