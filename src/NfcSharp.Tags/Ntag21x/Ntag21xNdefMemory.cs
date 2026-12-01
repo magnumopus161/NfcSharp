@@ -42,7 +42,7 @@ public sealed class Ntag21xNdefMemory : INdefMemory
 
     private void Guard(int offset, int count)
     {
-        if (offset < 0 || count < 0 || offset + count > Size)
+        if (offset < 0 || count < 0 || offset > Size || count > Size - offset)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(offset),

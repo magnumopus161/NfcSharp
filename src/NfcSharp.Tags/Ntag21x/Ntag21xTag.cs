@@ -96,17 +96,20 @@ public sealed class Ntag21xTag
         var response = await ExchangeAsync(
                 new byte[] { Ntag21xCommands.GetVersion }, expectCrc: true, cancellationToken)
             .ConfigureAwait(false);
-        return Ntag21xVersion.Parse(response.Span);    }
+        return Ntag21xVersion.Parse(response.Span);
+    }
 
     /// <summary>Reads <paramref name="pageCount"/> consecutive pages (4 bytes each).</summary>
     public Task<byte[]> ReadPagesAsync(int startPage, int pageCount, CancellationToken cancellationToken = default)
     {
-        if (startPage < 0)
+        if (startPage < 0 || startPage > Profile.TotalPages || startPage > byte.MaxValue)
         {
             throw new ArgumentOutOfRangeException(nameof(startPage));
         }
 
-        if (pageCount < 0)
+        if (pageCount < 0
+            || pageCount > Profile.TotalPages - startPage
+            || (pageCount > 0 && startPage + pageCount - 1 > byte.MaxValue))
         {
             throw new ArgumentOutOfRangeException(nameof(pageCount));
         }
@@ -120,9 +123,14 @@ public sealed class Ntag21xTag
         ReadOnlyMemory<byte> pageData,
         CancellationToken cancellationToken = default)
     {
-        if (page is < 0 or > byte.MaxValue)
+        if (page < 0 || page >= Profile.TotalPages || page > byte.MaxValue)
         {
             throw new ArgumentOutOfRangeException(nameof(page));
+        }
+
+        if (page < Ntag21xProfile.CapabilityContainerPage)
+        {
+            throw new NfcProtocolException("Pages 0..2 hold manufacturer data and must not be written.");
         }
 
         if (pageData.Length != 4)
@@ -136,7 +144,9 @@ public sealed class Ntag21xTag
         pageData.Span.CopyTo(command.AsSpan(2));
 
         var response = await ExchangeAsync(command, expectCrc: false, cancellationToken).ConfigureAwait(false);
-        if (response.Length < 1 || response.Span[0] != Ntag21xCommands.Ack)
+        var acknowledged = (_transceiver.CrcHandling == NfcCrcHandling.Transparent && response.Length == 0)
+            || (response.Length >= 1 && response.Span[0] == Ntag21xCommands.Ack);
+        if (!acknowledged)
         {
             throw new NfcUnexpectedResponseException(
                 $"NTAG write of page {page} was not acknowledged.", response);
@@ -149,9 +159,15 @@ public sealed class Ntag21xTag
         int count,
         CancellationToken cancellationToken = default)
     {
-        if (byteOffset < 0 || count < 0)
+        var totalBytes = Profile.TotalPages * 4;
+        if (byteOffset < 0 || byteOffset > totalBytes)
         {
             throw new ArgumentOutOfRangeException(nameof(byteOffset));
+        }
+
+        if (count < 0 || count > totalBytes - byteOffset)
+        {
+            throw new ArgumentOutOfRangeException(nameof(count));
         }
 
         if (count == 0)
@@ -174,9 +190,15 @@ public sealed class Ntag21xTag
         ReadOnlyMemory<byte> data,
         CancellationToken cancellationToken = default)
     {
-        if (byteOffset < 0)
+        var totalBytes = Profile.TotalPages * 4;
+        if (byteOffset < 0 || byteOffset > totalBytes)
         {
             throw new ArgumentOutOfRangeException(nameof(byteOffset));
+        }
+
+        if (data.Length > totalBytes - byteOffset)
+        {
+            throw new ArgumentOutOfRangeException(nameof(data));
         }
 
         if (data.IsEmpty)
@@ -280,10 +302,6 @@ public sealed class Ntag21xTag
             var pack = (ushort)(response.Span[0] | (response.Span[1] << 8));
             return new Ntag21xAuthenticationResult(true, pack);
         }
-        catch (NfcUnexpectedResponseException)
-        {
-            return Ntag21xAuthenticationResult.Failed;
-        }
         catch (NfcProtocolException)
         {
             return Ntag21xAuthenticationResult.Failed;
@@ -343,7 +361,7 @@ public sealed class Ntag21xTag
     {
         var command = new byte[] { Ntag21xCommands.GetVersion };
         var frame = transceiver.CrcHandling == NfcCrcHandling.None
-            ? Crc16.WithCrc(command)
+            ? Crc16.WithCrcA(command)
             : command;
 
         var response = await transceiver.TransceiveAsync(frame, cancellationToken).ConfigureAwait(false);
@@ -392,11 +410,16 @@ public sealed class Ntag21xTag
         CancellationToken cancellationToken)
     {
         var callerSuppliesCrc = _transceiver.CrcHandling == NfcCrcHandling.None;
-        var frame = callerSuppliesCrc ? Crc16.WithCrc(command.Span) : command.ToArray();
+        var frame = callerSuppliesCrc ? Crc16.WithCrcA(command.Span) : command.ToArray();
 
         var response = await _transceiver.TransceiveAsync(frame, cancellationToken).ConfigureAwait(false);
         if (response.Length == 0)
         {
+            if (!expectCrc && !callerSuppliesCrc)
+            {
+                return response;
+            }
+
             throw new NfcUnexpectedResponseException("Tag returned no data.", response);
         }
 
@@ -407,7 +430,7 @@ public sealed class Ntag21xTag
 
         if (expectCrc)
         {
-            if (Crc16.TryStrip(response, out var payload))
+            if (Crc16.TryStripA(response, out var payload))
             {
                 return payload.ToArray();
             }
@@ -427,7 +450,7 @@ public sealed class Ntag21xTag
             return response;
         }
 
-        if (!Crc16.TryStrip(response, out var payload))
+        if (!Crc16.TryStripA(response, out var payload))
         {
             throw new NfcUnexpectedResponseException("Response CRC is invalid.", response);
         }
@@ -437,7 +460,7 @@ public sealed class Ntag21xTag
 
     private void GuardUserRange(int offset, int count)
     {
-        if (offset < 0 || count < 0 || offset + count > Profile.UserMemorySize)
+        if (offset < 0 || count < 0 || offset > Profile.UserMemorySize || count > Profile.UserMemorySize - offset)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(offset), offset, $"Range {offset}+{count} exceeds the {Profile.UserMemorySize} byte user memory.");

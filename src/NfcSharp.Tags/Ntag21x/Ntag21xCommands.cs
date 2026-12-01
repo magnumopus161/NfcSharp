@@ -37,6 +37,9 @@ public sealed class Ntag21xVersion
     /// <summary>NXP manufacturer id.</summary>
     public const byte NxpVendorId = 0x04;
 
+    /// <summary>NTAG product type reported in byte 2 of <c>GET_VERSION</c>.</summary>
+    public const byte NtagProductType = 0x04;
+
     private Ntag21xVersion(
         byte vendorId,
         byte productType,
@@ -74,13 +77,15 @@ public sealed class Ntag21xVersion
     /// <summary>Version string such as <c>1.0</c>.</summary>
     public string VersionString => $"{MajorVersion}.{MinorVersion}";
 
-    public Ntag21xVariant Variant => StorageSize switch
-    {
-        0x0C => Ntag21xVariant.Ntag213,
-        0x0E => Ntag21xVariant.Ntag215,
-        0x0F => Ntag21xVariant.Ntag216,
-        _ => Ntag21xVariant.Unknown,
-    };
+    public Ntag21xVariant Variant => ProductType == NtagProductType
+        ? StorageSize switch
+        {
+            0x0F => Ntag21xVariant.Ntag213,
+            0x11 => Ntag21xVariant.Ntag215,
+            0x13 => Ntag21xVariant.Ntag216,
+            _ => Ntag21xVariant.Unknown,
+        }
+        : Ntag21xVariant.Unknown;
 
     /// <summary>Parses the eight byte <c>GET_VERSION</c> response.</summary>
     public static Ntag21xVersion Parse(ReadOnlySpan<byte> response)

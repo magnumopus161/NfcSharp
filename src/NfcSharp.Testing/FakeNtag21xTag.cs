@@ -54,14 +54,14 @@ public sealed class FakeNtag21xTag : INfcTag, INfcTransceiver
         _signature = Enumerable.Range(0, 32).Select(i => (byte)i).ToArray();
         _memory = new byte[Profile.TotalPages * 4];
 
-        uidBytes.CopyTo(_memory, 0);
+        // Page 0: SN0..SN2, BCC0; Page 1: SN3..SN6; Page 2: BCC1, internal, static lock bytes.
+        uidBytes.AsSpan(0, 3).CopyTo(_memory.AsSpan(0, 3));
         _memory[3] = (byte)(0x88 ^ uidBytes[0] ^ uidBytes[1] ^ uidBytes[2]);
-        uidBytes.AsSpan(3, 4).CopyTo(_memory.AsSpan(4));
-        _memory[7] = (byte)(uidBytes[3] ^ uidBytes[4] ^ uidBytes[5] ^ uidBytes[6]);
-
-        // Page 2: internal bytes + static lock bytes (unlocked).
-        _memory[8] = 0x48;
-        _memory[9] = 0x00;
+        uidBytes.AsSpan(3, 4).CopyTo(_memory.AsSpan(4, 4));
+        _memory[8] = (byte)(uidBytes[3] ^ uidBytes[4] ^ uidBytes[5] ^ uidBytes[6]);
+        _memory[9] = 0x48;
+        _memory[10] = 0x00;
+        _memory[11] = 0x00;
 
         if (formatNdef)
         {
@@ -70,15 +70,23 @@ public sealed class FakeNtag21xTag : INfcTag, INfcTransceiver
                 .CopyTo(_memory, Ntag21xProfile.CapabilityContainerPage * 4);
         }
 
-        // Config page: access byte, then PWD and PACK on the following pages.
+        // Config pages: CFG0 (AUTH0 at byte 3), CFG1, PWD, PACK.
         var config = Profile.ConfigPage * 4;
         _memory[config + 3] = _password is null ? (byte)0xFF : (byte)0x04;
-        _memory[config + 4] = 0xFF;
-        _memory[config + 5] = 0xFF;
-        _memory[config + 6] = 0xFF;
-        _memory[config + 7] = 0xFF;
-        _memory[config + 8] = (byte)(_pack & 0xFF);
-        _memory[config + 9] = (byte)(_pack >> 8);
+        if (_password is not null)
+        {
+            _password.CopyTo(_memory.AsSpan(config + 8, 4));
+        }
+        else
+        {
+            _memory[config + 8] = 0xFF;
+            _memory[config + 9] = 0xFF;
+            _memory[config + 10] = 0xFF;
+            _memory[config + 11] = 0xFF;
+        }
+
+        _memory[config + 12] = (byte)(_pack & 0xFF);
+        _memory[config + 13] = (byte)(_pack >> 8);
 
         Driver = new Ntag21xTag(Uid, Profile, this);
     }
@@ -153,7 +161,7 @@ public sealed class FakeNtag21xTag : INfcTag, INfcTransceiver
         ReadOnlySpan<byte> command;
         if (CrcHandling == NfcCrcHandling.None)
         {
-            if (!Crc16.TryStrip(frame, out command))
+            if (!Crc16.TryStripA(frame, out command))
             {
                 return Nak();
             }
@@ -182,7 +190,7 @@ public sealed class FakeNtag21xTag : INfcTag, INfcTransceiver
 
     private byte[] Read(ReadOnlySpan<byte> command)
     {
-        if (command.Length < 2)
+        if (command.Length < 2 || command[1] >= Profile.TotalPages)
         {
             return Nak();
         }
@@ -211,8 +219,27 @@ public sealed class FakeNtag21xTag : INfcTag, INfcTransceiver
             return Nak();
         }
 
+        var auth0 = _memory[(Profile.ConfigPage * 4) + 3];
+        if (_password is not null && !Authenticated && page >= auth0)
+        {
+            return Nak();
+        }
+
         var offset = page * 4;
-        command.Slice(2, 4).CopyTo(_memory.AsSpan(offset));
+        var data = command.Slice(2, 4);
+        if (page == Ntag21xProfile.CapabilityContainerPage)
+        {
+            // Page 3 (CC) is one-time-programmable: bits can transition 0 -> 1 only.
+            for (var i = 0; i < 4; i++)
+            {
+                _memory[offset + i] |= data[i];
+            }
+        }
+        else
+        {
+            data.CopyTo(_memory.AsSpan(offset));
+        }
+
         return [Ntag21xCommands.Ack];
     }
 
@@ -258,9 +285,9 @@ public sealed class FakeNtag21xTag : INfcTag, INfcTransceiver
     {
         var storage = Profile.Variant switch
         {
-            Ntag21xVariant.Ntag213 => (byte)0x0C,
-            Ntag21xVariant.Ntag215 => (byte)0x0E,
-            Ntag21xVariant.Ntag216 => (byte)0x0F,
+            Ntag21xVariant.Ntag213 => (byte)0x0F,
+            Ntag21xVariant.Ntag215 => (byte)0x11,
+            Ntag21xVariant.Ntag216 => (byte)0x13,
             _ => (byte)0x00,
         };
 
@@ -268,7 +295,7 @@ public sealed class FakeNtag21xTag : INfcTag, INfcTransceiver
     }
 
     private byte[] Respond(ReadOnlySpan<byte> payload)
-        => CrcHandling == NfcCrcHandling.None ? Crc16.WithCrc(payload) : payload.ToArray();
+        => CrcHandling == NfcCrcHandling.None ? Crc16.WithCrcA(payload) : payload.ToArray();
 
     private static byte[] Nak() => [0x00];
 }

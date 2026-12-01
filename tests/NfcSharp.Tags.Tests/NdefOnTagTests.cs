@@ -111,4 +111,30 @@ public class NdefOnTagTests
 
         Assert.Equal(message, read);
     }
+
+    [Fact]
+    public async Task MakeReadOnly_before_GetInfo_preserves_capacity_and_reads_message()
+    {
+        var fake = new FakeNtag21xTag();
+        var writer = await fake.Driver.GetNdefTagAsync();
+        await writer.WriteAsync(NdefMessage.FromText("locked"));
+
+        var fresh = new NdefTag(new Ntag21xNdefMemory(fake.Driver));
+        await fresh.MakeReadOnlyAsync();
+
+        var info = await fresh.GetInfoAsync();
+        Assert.Equal(fake.Profile.NdefCapacity, info.MaxMessageLength);
+        Assert.Equal(NdefTagStatus.ReadOnly, info.Status);
+        Assert.Equal("locked", TextRecord.Parse((await fresh.ReadAsync())!.Records[0]).Text);
+    }
+
+    [Fact]
+    public async Task Rejects_capability_container_exceeding_memory_size()
+    {
+        var fake = new FakeNtag21xTag(Ntag21xVariant.Ntag213);
+        fake.PatchMemory(Ntag21xProfile.CapabilityContainerPage * 4, NdefCapabilityContainer.Create(504).ToByteArray());
+        var ndef = new NdefTag(new Ntag21xNdefMemory(fake.Driver));
+
+        await Assert.ThrowsAsync<NfcProtocolException>(() => ndef.GetInfoAsync());
+    }
 }

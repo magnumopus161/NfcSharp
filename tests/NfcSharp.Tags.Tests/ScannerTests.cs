@@ -120,4 +120,52 @@ public class ScannerTests
         Assert.True(mask.HasFlag(NfcTechnology.NfcV));
         Assert.False(mask.HasFlag(NfcTechnology.NfcB));
     }
+
+    [Fact]
+    public async Task Session_without_dispose_callback_tracks_IsDisposed_accurately()
+    {
+        var tag = new FakeNtag21xTag();
+        var session = new NfcTagSession(tag);
+
+        Assert.False(session.IsDisposed);
+        await session.DisposeAsync();
+        Assert.True(session.IsDisposed);
+    }
+
+    [Fact]
+    public async Task Continuous_scan_checks_availability_and_validates_options()
+    {
+        await using var scanner = new InMemoryNfcScanner(new FakeNtag21xTag())
+        {
+            Availability = NfcAvailability.Disabled,
+        };
+
+        await Assert.ThrowsAsync<NfcDisabledException>(async () =>
+        {
+            await foreach (var _ in scanner.ScanContinuouslyAsync())
+            {
+            }
+        });
+
+        scanner.Availability = NfcAvailability.Enabled;
+        await Assert.ThrowsAsync<ArgumentException>(async () =>
+        {
+            await foreach (var _ in scanner.ScanContinuouslyAsync(new NfcScanOptions { Polling = NfcPollTechnology.None }))
+            {
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Scanner_filters_queued_tags_by_polling_mask()
+    {
+        var nfcVTag = new FakeNfcTag(new NfcUid([1, 2, 3, 4, 5, 6, 7, 8]), NfcTechnology.NfcV, _ => []);
+        var nfcATag = new FakeNtag21xTag();
+        await using var scanner = new InMemoryNfcScanner(nfcVTag, nfcATag);
+
+        await using var session = await scanner.ScanAsync(new NfcScanOptions { Polling = NfcPollTechnology.Iso14443A });
+
+        Assert.Same(nfcATag, session.Tag);
+        Assert.Equal(1, scanner.PendingCount);
+    }
 }
