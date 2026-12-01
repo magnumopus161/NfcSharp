@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NfcSharp.Ndef.Tests/NfcSharp.Ndef.Tests.csproj" />
+    <Project Path="tests/NfcSharp.PropertyBased.Tests/NfcSharp.PropertyBased.Tests.csproj" />
     <Project Path="tests/NfcSharp.Protocols.Tests/NfcSharp.Protocols.Tests.csproj" />
     <Project Path="tests/NfcSharp.Tags.Tests/NfcSharp.Tags.Tests.csproj" />
   </Folder>
