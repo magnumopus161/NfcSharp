@@ -4,7 +4,8 @@ namespace NfcSharp.Ndef;
 
 /// <summary>
 /// NFC Forum "URI" well-known record (<c>U</c>), including the identifier code
-/// compression table from the URI RTD specification.
+/// compression table from the
+/// <see href="https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_URI_1.0.pdf">URI RTD</see>.
 /// </summary>
 public sealed class UriRecord
 {

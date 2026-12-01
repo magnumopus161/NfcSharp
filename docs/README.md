@@ -30,6 +30,6 @@ use the pages below.
 - Code samples assume `using NfcSharp;` where `NfcUid`, `NfcTechnology` or the
   scanner types appear, and `using NfcSharp.Ndef;` for NDEF types.
 - Byte values are written in hexadecimal (`0x30`).
-- "Type 2" means the NFC Forum Type 2 Tag Operation container that NTAG21x,
-  MIFARE Ultralight and ST25TN use.
+- "Type 2" means the [NFC Forum Type 2 Tag Operation](https://nfc-forum.org/specification/)
+  container that NTAG21x, MIFARE Ultralight and ST25TN use.
 - Public API references point at the source file so you can read the real contract.

@@ -200,7 +200,12 @@ tests.
 - NFC Forum, *NDEF 1.0* — [NFCForum-TS-NDEF_1.0](https://nfc-forum.org/specification/)
 - NFC Forum, *Type 2 Tag Operation* — [NFCForum-TS-Type-2-Tag_1.1](https://nfc-forum.org/specification/)
 - NXP, *NTAG213/215/216 Product Data Sheet* — [NTAG21x](https://www.nxp.com/docs/en/data-sheet/NTAG213_215_216.pdf)
-- ISO/IEC 14443-3, ISO/IEC 15693-3, ISO/IEC 7816-4
+- [ISO/IEC 14443-3](https://www.iso.org/standard/73598.html),
+  [ISO/IEC 15693-3](https://www.iso.org/standard/90286.html),
+  [ISO/IEC 7816-4](https://www.iso.org/standard/77180.html)
+- [RFC 2046](https://datatracker.ietf.org/doc/html/rfc2046) (media types),
+  [RFC 3986](https://datatracker.ietf.org/doc/html/rfc3986) (URIs),
+  [RFC 5646](https://datatracker.ietf.org/doc/html/rfc5646) (language tags)
 
 ## License
 

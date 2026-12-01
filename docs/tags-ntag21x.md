@@ -1,8 +1,9 @@
 # NTAG21x driver
 
-`NfcSharp.Tags.Ntag21x` drives the NXP NTAG213, NTAG215 and NTAG216 over any
-`INfcTransceiver`. The driver never talks to a platform API directly, so it runs
-unchanged on Android (`NfcA`), iOS (`SendMiFareCommand`) and in-memory test doubles.
+`NfcSharp.Tags.Ntag21x` drives the NXP
+[NTAG213, NTAG215 and NTAG216](https://www.nxp.com/docs/en/data-sheet/NTAG213_215_216.pdf)
+over any `INfcTransceiver`. The driver never talks to a platform API directly, so it
+runs unchanged on Android (`NfcA`), iOS (`SendMiFareCommand`) and in-memory test doubles.
 
 ## Memory map
 
@@ -170,3 +171,12 @@ await ndef.WriteAsync(NdefMessage.FromUri("https://example.com/from-nfc"));
 
 Keep one operation in flight per tag: reader mode and CoreNFC both invalidate the tag
 when the session ends or the tag leaves the field.
+
+## References
+
+| Specification | Used for |
+| --- | --- |
+| [NXP, NTAG213/215/216 product data sheet](https://www.nxp.com/docs/en/data-sheet/NTAG213_215_216.pdf) | memory map, pages, `GET_VERSION`, `READ_CNT`, `READ_SIG`, NAKs |
+| [NFC Forum, Type 2 Tag Operation 1.1](https://nfc-forum.org/specification/) | capability container, NDEF TLV, read-only access byte |
+| [NFC Forum, NDEF 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-NDEF_1.0.pdf) | the messages stored in the Type 2 container |
+| [ISO/IEC 14443-3](https://www.iso.org/standard/73598.html) | NFC-A frames, CRC_A, `READ`/`WRITE` at the transport layer |

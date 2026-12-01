@@ -60,21 +60,21 @@ public sealed class NdefRecord : IEquatable<NdefRecord>
     /// <summary>Creates an empty record (<c>D0 00 00</c> style).</summary>
     public static NdefRecord Empty() => new(NdefTnf.Empty);
 
-    /// <summary>Creates a well-known text record.</summary>
+    /// <summary>Creates a well-known <see href="https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_Text_1.0.pdf">text</see> record.</summary>
     public static NdefRecord CreateText(string text, string language = "en", bool utf16 = false)
         => new TextRecord(text, language, utf16).ToNdefRecord();
 
-    /// <summary>Creates a well-known URI record.</summary>
+    /// <summary>Creates a well-known <see href="https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_URI_1.0.pdf">URI</see> record.</summary>
     public static NdefRecord CreateUri(string uri) => new UriRecord(uri).ToNdefRecord();
 
-    /// <summary>Creates a well-known URI record.</summary>
+    /// <summary>Creates a well-known <see href="https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_URI_1.0.pdf">URI</see> record.</summary>
     public static NdefRecord CreateUri(Uri uri)
     {
         ArgumentNullException.ThrowIfNull(uri);
         return CreateUri(uri.AbsoluteUri);
     }
 
-    /// <summary>Creates a media type record such as <c>application/json</c>.</summary>
+    /// <summary>Creates a media type record such as <c>application/json</c> (<see href="https://datatracker.ietf.org/doc/html/rfc2046">RFC 2046</see>).</summary>
     public static NdefRecord CreateMime(string mediaType, ReadOnlySpan<byte> payload)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mediaType);
@@ -89,8 +89,8 @@ public sealed class NdefRecord : IEquatable<NdefRecord>
     }
 
     /// <summary>
-    /// Creates an external type record. The type must be <c>domain:type</c>,
-    /// for example <c>com.example:product</c>.
+    /// Creates an <see href="https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-NDEF_1.0.pdf">external type</see> record.
+    /// The type must be <c>domain:type</c>, for example <c>com.example:product</c>.
     /// </summary>
     public static NdefRecord CreateExternal(string externalType, ReadOnlySpan<byte> payload)
     {
@@ -105,7 +105,7 @@ public sealed class NdefRecord : IEquatable<NdefRecord>
         return new NdefRecord(NdefTnf.ExternalType, Encoding.ASCII.GetBytes(externalType), payload.ToArray());
     }
 
-    /// <summary>Creates an absolute URI type record.</summary>
+    /// <summary>Creates an <see href="https://datatracker.ietf.org/doc/html/rfc3986">RFC 3986</see> absolute URI type record.</summary>
     public static NdefRecord CreateAbsoluteUri(string uri, ReadOnlySpan<byte> payload)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);

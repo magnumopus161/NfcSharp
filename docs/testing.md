@@ -123,7 +123,8 @@ Assert.Equal(message, NdefMessage.Parse(message.ToByteArray()));
 `CrcHandling = Transparent` and `None`; the NTAG21x suite already does this.
 
 **Negative paths.** Assert the specific exception type and, where useful, the message
-content (for example that an ISO 7816 failure mentions `6A82`).
+content (for example that an [ISO 7816](https://www.iso.org/standard/77180.html)
+failure mentions `6A82`).
 
 **Style.** Test names use `Method_condition_expectation` with underscores, and tests are
 grouped in classes named after the unit (`NdefMessageCodecTests`, `Ntag21xTests`).

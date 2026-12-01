@@ -1,7 +1,10 @@
 # NDEF
 
-`NfcSharp.Ndef` implements the NFC Forum NDEF 1.0 message format, the Text and URI
-well-known records, and the Type 2 storage container (capability container + NDEF TLV).
+`NfcSharp.Ndef` implements the [NFC Forum NDEF 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-NDEF_1.0.pdf)
+message format, the [Text](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_Text_1.0.pdf)
+and [URI](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_URI_1.0.pdf)
+well-known records, and the [Type 2](https://nfc-forum.org/specification/) storage
+container (capability container + NDEF TLV).
 
 Everything on this page is pure computation: no scanner, no permissions, no hardware.
 
@@ -21,8 +24,8 @@ the TNF/type combinations up front, so an invalid message cannot be constructed:
 | --- | --- | --- |
 | `Empty` (0x00) | must have no type, id or payload | `NdefRecord.Empty()` |
 | `WellKnown` (0x01) | yes | `T`, `U`, `Sp`, … |
-| `MediaType` (0x02) | yes | RFC 2046, e.g. `application/json` |
-| `AbsoluteUri` (0x03) | yes | RFC 3986 |
+| `MediaType` (0x02) | yes | [RFC 2046](https://datatracker.ietf.org/doc/html/rfc2046), e.g. `application/json` |
+| `AbsoluteUri` (0x03) | yes | [RFC 3986](https://datatracker.ietf.org/doc/html/rfc3986) |
 | `ExternalType` (0x04) | yes, `domain:type` | e.g. `com.example:product` |
 | `Unknown` (0x05) | optional | payload kept opaque |
 | `Unchanged` (0x06) | — | only valid inside a chunked record |
@@ -165,8 +168,9 @@ TextRecord text = TextRecord.Parse(record);
 ```
 
 Payload layout: one status byte (bit 7 = UTF-16, bits 5..0 = language length), the
-ASCII language tag (RFC 5646, at most 63 characters), then the text. UTF-16 is
-big-endian without a BOM.
+ASCII language tag ([RFC 5646](https://datatracker.ietf.org/doc/html/rfc5646), at most
+63 characters), then the text. UTF-16 is big-endian without a BOM, as required by the
+[Text RTD](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_Text_1.0.pdf).
 
 `TryParse` returns `false` for a non-text record, a truncated payload or invalid text
 bytes; `Parse` throws `NfcProtocolException` in those cases.
@@ -181,7 +185,8 @@ UriRecord uri = UriRecord.Parse(record);
 ```
 
 The first payload byte is an identifier code into the 36 entry prefix table from the
-URI RTD (index 0 = no compression). The encoder picks the *longest* matching prefix, so
+[URI RTD](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_URI_1.0.pdf)
+(index 0 = no compression). The encoder picks the *longest* matching prefix, so
 `https://www.example.com/path` becomes code `0x02` (`https://www.`) plus
 `example.com/path`, not code `0x04` (`https://`) plus the full host. The decoder
 rejects out-of-range codes and anything that does not form an absolute URI.
@@ -286,3 +291,20 @@ implementation (see [tags-ntag21x.md](tags-ntag21x.md)).
 - Empty NDEF containers are normal: `ReadAsync` returns `null`, not an exception.
 - Payloads are raw bytes. Use `Encoding.UTF8.GetString(record.Payload.Span)` for text
   in an `Unknown` or `MediaType` record.
+
+## References
+
+| Specification | Used for |
+| --- | --- |
+| [NFC Forum, NDEF 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-NDEF_1.0.pdf) | TNF values, record header, chunking |
+| [NFC Forum, Text RTD 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_Text_1.0.pdf) | status byte, UTF-8/UTF-16BE, language length |
+| [NFC Forum, URI RTD 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_URI_1.0.pdf) | identifier-code prefix table |
+| [NFC Forum, RTD 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_1.0.pdf) | well-known type names `T`, `U` and external types |
+| [NFC Forum, Type 2 Tag Operation 1.1](https://nfc-forum.org/specification/) | capability container, NDEF TLV, NULL padding |
+| [RFC 2046](https://datatracker.ietf.org/doc/html/rfc2046) | media type syntax for `CreateMime` |
+| [RFC 3986](https://datatracker.ietf.org/doc/html/rfc3986) | absolute URI syntax |
+| [RFC 5646](https://datatracker.ietf.org/doc/html/rfc5646) | language tags in `TextRecord` |
+| [NFC Forum specifications](https://nfc-forum.org/build/specifications) | official index (member download) |
+
+> The PDF links are mirrors; the official copies are distributed from the NFC Forum
+> specification page.

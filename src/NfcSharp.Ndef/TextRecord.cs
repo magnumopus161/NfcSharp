@@ -3,7 +3,8 @@ using System.Text;
 namespace NfcSharp.Ndef;
 
 /// <summary>
-/// NFC Forum "Text" well-known record (<c>T</c>).
+/// NFC Forum "Text" well-known record (<c>T</c>), defined by the
+/// <see href="https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_Text_1.0.pdf">Text RTD</see>.
 /// </summary>
 public sealed class TextRecord
 {
@@ -35,7 +36,7 @@ public sealed class TextRecord
 
     public string Text { get; }
 
-    /// <summary>RFC 5646 language tag such as <c>en</c> or <c>vi</c>.</summary>
+    /// <summary>A <see href="https://datatracker.ietf.org/doc/html/rfc5646">RFC 5646</see> language tag such as <c>en</c> or <c>vi</c>.</summary>
     public string Language { get; }
 
     public bool IsUtf16 { get; }

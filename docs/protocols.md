@@ -1,13 +1,17 @@
 # Protocols
 
 `NfcSharp.Protocols` contains the framing primitives you need when a tag driver is not
-enough: CRC computation, ISO 7816-4 APDUs, ISO 14443-3A constants and ISO 15693 frames.
+enough: CRC computation, [ISO 7816-4](https://www.iso.org/standard/77180.html) APDUs,
+[ISO 14443-3A](https://www.iso.org/standard/73598.html) constants and
+[ISO 15693](https://www.iso.org/standard/90286.html) frames.
 
 All types are static, allocation-light and platform-neutral.
 
 ## CRC-16/X-25 (`Crc16`)
 
-Used by ISO/IEC 14443-3 (CRC_A), ISO/IEC 15693 and ISO/IEC 18092.
+Used by [ISO/IEC 14443-3](https://www.iso.org/standard/73598.html) (CRC_A),
+[ISO/IEC 15693](https://www.iso.org/standard/90286.html) and
+[ISO/IEC 18092](https://www.iso.org/standard/71016.html).
 
 | Parameter | Value |
 | --- | --- |
@@ -43,7 +47,8 @@ byte uidCrc = Iso15693Crc.Crc8(uid);         // uid must be exactly 8 bytes
 
 ## APDUs (`ApduCommand`, `ApduResponse`)
 
-Short ISO/IEC 7816-4 command APDUs only (≤ 255 data bytes).
+Short [ISO/IEC 7816-4](https://www.iso.org/standard/77180.html) command APDUs only
+(≤ 255 data bytes).
 
 ```csharp
 var select = new ApduCommand(0x00, 0xA4, 0x04, 0x00, data, expectedLength: 256);
@@ -93,11 +98,17 @@ Iso14443A.IsIsoDepCompliant(sak);  // bit 6 (0x20)
 Iso14443A.IsNfcCompliant(sak);     // bit 4 (0x10)
 ```
 
-SAK bit 6 announces ISO/IEC 14443-4 support, which is what makes ISO 7816-4 APDUs
+SAK bit 6 announces [ISO/IEC 14443-4](https://www.iso.org/standard/73599.html) support,
+which is what makes [ISO 7816-4](https://www.iso.org/standard/77180.html) APDUs
 possible. That is how `AndroidNfcTag` decides whether to hand out an `IsoDep`
 transceiver.
 
 ## ISO/IEC 15693 (`Iso15693*`)
+
+Follows [ISO/IEC 15693-3](https://www.iso.org/standard/90286.html) for request/response
+flags, commands and CRC-8, and
+[ISO/IEC 15693-2](https://www.iso.org/standard/90285.html) for the data-rate encoding
+behind `HighDataRate`.
 
 ### Request flags
 
@@ -204,3 +215,16 @@ byte[] block = payload[1..].ToArray();
 
 Keep [architecture.md](architecture.md#3-crc-handling-is-negotiated-never-assumed) in
 mind: always check `wire.CrcHandling` before deciding whether to append or strip a CRC.
+
+## References
+
+| Specification | Used for |
+| --- | --- |
+| [ISO/IEC 13239:2002](https://www.iso.org/standard/37010.html) | CRC-16/X-25 polynomial and transmission order |
+| [ISO/IEC 14443-3](https://www.iso.org/standard/73598.html) | CRC_A, SEL/HALT/WUPA, SAK bits, UID/BCC |
+| [ISO/IEC 14443-4](https://www.iso.org/standard/73599.html) | transmission protocol behind `IsoDep` |
+| [ISO/IEC 15693-2](https://www.iso.org/standard/90285.html) | subcarrier and data-rate encoding |
+| [ISO/IEC 15693-3](https://www.iso.org/standard/90286.html) | request/response flags, commands, CRC-8, system information |
+| [ISO/IEC 7816-4](https://www.iso.org/standard/77180.html) | command APDU cases, `Le`, status words |
+| [ISO/IEC 18092](https://www.iso.org/standard/71016.html) | NFC-F identifier and SAK bit |
+| [NFC Forum specifications](https://nfc-forum.org/build/specifications) | official index for the NFC Forum documents |

@@ -85,7 +85,8 @@ var tag = session.Tag;          // valid here
 
 ### 3. CRC handling is negotiated, never assumed
 
-The messiest cross-platform detail is who appends the ISO/IEC 13239 CRC:
+The messiest cross-platform detail is who appends the
+[ISO/IEC 13239](https://www.iso.org/standard/37010.html) CRC:
 
 | Transport | `CrcHandling` |
 | --- | --- |

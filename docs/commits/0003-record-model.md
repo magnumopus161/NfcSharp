@@ -105,9 +105,9 @@ The tests do not require an `NdefMessage` yet, so this commit is self-contained.
 | [NFC Forum, URI RTD 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_URI_1.0.pdf) | identifier-code prefix table |
 | [NFC Forum, RTD 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_1.0.pdf) | well-known type names `T` and `U` |
 | [NFC Forum specifications](https://nfc-forum.org/build/specifications) | official index (member download) |
-| [RFC 2046](https://www.rfc-editor.org/rfc/rfc2046) | media type syntax used by `CreateMime` |
-| [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986) | absolute URI syntax |
-| [RFC 5646](https://www.rfc-editor.org/rfc/rfc5646) | language tags |
+| [RFC 2046](https://datatracker.ietf.org/doc/html/rfc2046) | media type syntax used by `CreateMime` |
+| [RFC 3986](https://datatracker.ietf.org/doc/html/rfc3986) | absolute URI syntax |
+| [RFC 5646](https://datatracker.ietf.org/doc/html/rfc5646) | language tags |
 
 > The PDF links are mirrors of the NFC Forum documents; the official copies are
 > distributed from the NFC Forum specification page above.
