@@ -18,16 +18,16 @@ They depend on nothing, so they can be reviewed before any wire format exists.
 
 [`Hex.cs`](../../src/NfcSharp.Abstractions/Hex.cs) is deliberately small:
 
-- `Encode` allocates the result once with `string.Create`. It walks the bytes and
-  writes two uppercase digits per byte, inserting the separator between bytes (never
-  before the first or after the last).
+- `Encode` delegates to `Convert.ToHexString`. That helper is allocation-efficient,
+  culture-invariant and native AOT safe, and it already produces the uppercase form
+  used by tag readers and NXP data sheets. An earlier `string.Create` loop only
+  existed to insert a separator between bytes; no caller ever asked for one, so the
+  parameter and the loop are gone.
 - `Decode` ignores `' '`, `'-'`, `':'` and `'_'`, so both `04A1B2C3` and
   `04:A1:B2:C3` parse. It throws `FormatException` for a non-hex character or an odd
   number of digits — a silently truncated identifier is worse than a loud failure.
+  This stays hand-written because `Convert.FromHexString` rejects separators.
 - `TryDecode` is the non-throwing form for input that comes from a user or a platform.
-
-Uppercase output matches the convention used by tag readers and NXP data sheets, which
-keeps diffing captured frames readable.
 
 ## `NfcUid`
 
@@ -84,7 +84,7 @@ platform adapters translate `IOException` into `NfcTagLostException`, and scanne
 | [ISO/IEC 14443-3](https://www.iso.org/standard/73598.html) | 4/7/10-byte Type A UID structure |
 | [ISO/IEC 15693-3](https://www.iso.org/standard/90286.html) | 8-byte vicinity UID |
 | [ISO/IEC 18092](https://www.iso.org/standard/71016.html) | NFC-F identifier |
-| [`string.Create`](https://learn.microsoft.com/dotnet/api/system.string.create) | Single-allocation hex formatting |
+| [`Convert.ToHexString`](https://learn.microsoft.com/dotnet/api/system.convert.tohexstring) | Single-allocation hex formatting |
 | [Exception design guidelines](https://learn.microsoft.com/dotnet/standard/design-guidelines/exceptions) | Sealed leaves, meaningful messages |
 
 ## How to review it

@@ -3,39 +3,17 @@ namespace NfcSharp;
 /// <summary>
 /// Formatting and parsing helpers for the hexadecimal representation used by NFC stacks.
 /// </summary>
+/// <remarks>
+/// Both directions are culture-invariant and native AOT friendly: encoding delegates to
+/// <see cref="Convert.ToHexString(ReadOnlySpan{byte})"/> and decoding is a hand-written
+/// span walk. Neither path touches reflection.
+/// </remarks>
 public static class Hex
 {
-    private const string Digits = "0123456789ABCDEF";
+    /// <summary>Encodes bytes as uppercase hexadecimal.</summary>
+    public static string Encode(ReadOnlySpan<byte> bytes) => Convert.ToHexString(bytes);
 
-    /// <summary>Encodes bytes as uppercase hexadecimal, optionally separated.</summary>
-    public static string Encode(ReadOnlySpan<byte> bytes, string separator = "")
-    {
-        if (bytes.IsEmpty)
-        {
-            return string.Empty;
-        }
-
-        var separatorLength = separator.Length;
-        var length = bytes.Length * 2 + (separatorLength * (bytes.Length - 1));
-        return string.Create(length, (bytes.ToArray(), separator), static (span, state) =>
-        {
-            var (data, sep) = state;
-            var position = 0;
-            for (var i = 0; i < data.Length; i++)
-            {
-                if (i > 0 && sep.Length > 0)
-                {
-                    sep.AsSpan().CopyTo(span[position..]);
-                    position += sep.Length;
-                }
-
-                span[position++] = Digits[data[i] >> 4];
-                span[position++] = Digits[data[i] & 0x0F];
-            }
-        });
-    }
-
-    /// <summary>Parses a hexadecimal string, ignoring spaces, dashes and colons.</summary>
+    /// <summary>Parses a hexadecimal string, ignoring spaces, dashes, colons and underscores.</summary>
     public static byte[] Decode(string hex)
     {
         ArgumentNullException.ThrowIfNull(hex);
