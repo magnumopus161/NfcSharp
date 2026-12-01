@@ -1,0 +1,109 @@
+using System.Text;
+
+namespace NfcSharp.Ndef;
+
+/// <summary>
+/// NFC Forum "Text" well-known record (<c>T</c>).
+/// </summary>
+public sealed class TextRecord
+{
+    /// <summary>The well-known type code for text records.</summary>
+    public const string TypeName = "T";
+
+    private const byte Utf16Flag = 0x80;
+    private const byte LanguageLengthMask = 0x3F;
+
+    public TextRecord(string text, string language = "en", bool utf16 = false)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(language);
+
+        if (language.Length > LanguageLengthMask)
+        {
+            throw new ArgumentException("Language codes are limited to 63 ASCII characters.", nameof(language));
+        }
+
+        if (language.Any(static c => c > 0x7F))
+        {
+            throw new ArgumentException("Language codes must be ASCII (RFC 5646 tags).", nameof(language));
+        }
+
+        Text = text;
+        Language = language;
+        IsUtf16 = utf16;
+    }
+
+    public string Text { get; }
+
+    /// <summary>RFC 5646 language tag such as <c>en</c> or <c>vi</c>.</summary>
+    public string Language { get; }
+
+    public bool IsUtf16 { get; }
+
+    public NdefRecord ToNdefRecord()
+    {
+        var encoding = IsUtf16 ? Encoding.BigEndianUnicode : Encoding.UTF8;
+        byte[] languageBytes = Encoding.ASCII.GetBytes(Language);
+        byte[] textBytes = encoding.GetBytes(Text);
+
+        byte[] payload = new byte[1 + languageBytes.Length + textBytes.Length];
+        payload[0] = (byte)((IsUtf16 ? Utf16Flag : 0) | (languageBytes.Length & LanguageLengthMask));
+        languageBytes.CopyTo(payload, 1);
+        textBytes.CopyTo(payload, 1 + languageBytes.Length);
+
+        return new NdefRecord(NdefTnf.WellKnown, Encoding.ASCII.GetBytes(TypeName), payload);
+    }
+
+    /// <summary>Parses a record that must be a text record.</summary>
+    /// <exception cref="NfcProtocolException">The record is not a valid text record.</exception>
+    public static TextRecord Parse(NdefRecord record)
+    {
+        if (!TryParse(record, out var text))
+        {
+            throw new NfcProtocolException("The record is not a valid NFC Forum text record.");
+        }
+
+        return text!;
+    }
+
+    /// <summary>Attempts to parse a text record.</summary>
+    public static bool TryParse(NdefRecord record, out TextRecord? text)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        text = null;
+
+        if (!record.IsWellKnownType(TypeName))
+        {
+            return false;
+        }
+
+        var payload = record.Payload.Span;
+        if (payload.Length < 1)
+        {
+            return false;
+        }
+
+        byte status = payload[0];
+        bool isUtf16 = (status & Utf16Flag) != 0;
+        int languageLength = status & LanguageLengthMask;
+        if (1 + languageLength > payload.Length)
+        {
+            return false;
+        }
+
+        string language = Encoding.ASCII.GetString(payload.Slice(1, languageLength));
+        var textBytes = payload[(1 + languageLength)..];
+        var encoding = isUtf16 ? Encoding.BigEndianUnicode : Encoding.UTF8;
+
+        try
+        {
+            string value = encoding.GetString(textBytes);
+            text = new TextRecord(value, language, isUtf16);
+            return true;
+        }
+        catch (DecoderFallbackException)
+        {
+            return false;
+        }
+    }
+}
