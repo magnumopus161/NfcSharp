@@ -20,7 +20,7 @@ Console.WriteLine(UriRecord.Parse(parsed.Records[0]).Uri);     // https://exampl
 ## Features
 
 - **NDEF 1.0 codec** — multi-record messages, long and short records, record ids,
-  chunk reassembly, strict validation, structural equality.
+  chunked encoding and reassembly, strict validation, structural equality.
 - **Well-known records** — Text (`T`, UTF-8 and UTF-16) and URI (`U`, full 36 entry
   prefix compression table), plus factories for MIME, external, absolute-URI and
   unknown records.
@@ -30,8 +30,8 @@ Console.WriteLine(UriRecord.Parse(parsed.Records[0]).Uri);     // https://exampl
   `INdefMemory` seam so the same logic drives NTAG21x and any future Type 2 chip.
 - **NTAG21x driver** — NTAG213/215/216 auto-detection through `GET_VERSION`, page and
   byte level read/write, counters, `PWD_AUTH`, `READ_SIG` and NDEF read/write/lock.
-- **Protocol helpers** — CRC-16/X-25, ISO 15693 CRC-8, short APDUs, ISO 14443-3A SAK
-  helpers, ISO 15693 frame building and system information parsing.
+- **Protocol helpers** — CRC-16/X-25 and ISO 14443-3A `CRC_A`, short APDUs, ISO 14443-3A
+  SAK helpers, ISO 15693 frame building and system information parsing.
 - **Transport-neutral CRC handling** — a single `NfcCrcHandling` flag lets one tag
   driver run on controllers that append the CRC and on those that expect the caller to.
 - **Capability-based tags** — `INfcTag` exposes only identity plus optional
@@ -49,7 +49,7 @@ Console.WriteLine(UriRecord.Parse(parsed.Records[0]).Uri);     // https://exampl
 | --- | --- | --- |
 | [`NfcSharp.Abstractions`](src/NfcSharp.Abstractions) | `net10.0` | `INfcScanner`, `INfcTag`, `INfcTransceiver`, `NfcUid`, `NfcTechnology`, exceptions, hex helpers |
 | [`NfcSharp.Ndef`](src/NfcSharp.Ndef) | `net10.0` | NDEF model, binary codec, well-known records, Type 2 CC/TLV, `NdefTag` |
-| [`NfcSharp.Protocols`](src/NfcSharp.Protocols) | `net10.0` | CRC-16/X-25, CRC-8, APDU, ISO 14443-3A, ISO 15693 |
+| [`NfcSharp.Protocols`](src/NfcSharp.Protocols) | `net10.0` | CRC-16 (X-25 & `CRC_A`), APDU, ISO 14443-3A, ISO 15693 |
 | [`NfcSharp.Tags`](src/NfcSharp.Tags) | `net10.0` | Tag drivers, currently the NTAG21x family |
 | [`NfcSharp.Testing`](src/NfcSharp.Testing) | `net10.0` | In-memory tags, NTAG21x emulator, fake scanner |
 | [`NfcSharp.Platform.Android`](src/NfcSharp.Platform.Android) | `net10.0-android` (API 21+) | Reader-mode scanner, technology mapping, transceivers, NDEF |
@@ -171,9 +171,9 @@ dotnet test tests/NfcSharp.Protocols.Tests --collect:"XPlat Code Coverage"
 
 **Implemented**
 
-- NDEF encode/decode including chunk reassembly, Text and URI well-known records.
+- NDEF encode/decode including chunked encoding and reassembly, Text and URI well-known records.
 - Type 2 capability container, TLV codec and the `NdefTag` NDEF layer.
-- CRC-16/X-25, ISO 15693 CRC-8, short APDUs, ISO 15693 framing and system info.
+- CRC-16/X-25 and ISO 14443-3A `CRC_A`, short APDUs, ISO 14443-3A SAK helpers, ISO 15693 framing and system info.
 - NTAG21x driver (NTAG213/215/216) with NDEF support and read-only lock.
 - In-memory test doubles: `FakeNfcTag`, `FakeNtag21xTag`, `InMemoryNfcScanner`.
 - Android backend (reader mode, NfcA/B/F/V, IsoDep, MifareUltralight, NDEF).
@@ -191,8 +191,8 @@ dotnet test tests/NfcSharp.Protocols.Tests --collect:"XPlat Code Coverage"
 **Build status**
 
 `dotnet build NfcSharp.slnx` is clean (0 warnings, 0 errors) and
-`dotnet test NfcSharp.slnx` passes all **97** tests — 16 protocol, 49 NDEF and 32 tag
-tests.
+`dotnet test NfcSharp.slnx` passes all **161** tests — 31 protocol, 77 NDEF, 44 tag and 9
+property-based tests.
 
 ## References
 

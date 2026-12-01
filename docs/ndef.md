@@ -53,8 +53,8 @@ var message = new NdefMessage(
 byte[] bytes = message.ToByteArray();
 ```
 
-Record ids are supported through the `NdefRecord` constructor and are limited to 255
-bytes (`NdefRecord.MaxIdLength`).
+Record types (`NdefRecord.MaxTypeLength`) and record ids (`NdefRecord.MaxIdLength`) are
+both validated in the `NdefRecord` constructor and limited to 255 bytes.
 
 ### Fluent construction
 
@@ -106,13 +106,15 @@ are assembled step by step.
 | Field | Size | Rule |
 | --- | --- | --- |
 | Flags | 1 | `MB` 0x80, `ME` 0x40, `CF` 0x20, `SR` 0x10, `IL` 0x08, TNF in the low 3 bits |
-| Type length | 1 | ≤ 255, else `NfcProtocolException` |
+| Type length | 1 | ≤ 255 (`NdefRecord.MaxTypeLength`) |
 | Payload length | 1 or 4 | 1 byte with `SR` when payload ≤ 255, else 4-byte big-endian |
 | Id length | 0 or 1 | present only with `IL` |
 | Type, Id, Payload | as declared | — |
 
-The encoder always chooses the compact form when it fits. Encoding never produces
-chunked records; chunking is only supported on the decode side.
+The encoder always chooses the compact form when it fits. Call
+`NdefMessageCodec.Encode(message)` for unchunked encoding, or
+`NdefMessageCodec.Encode(message, maxChunkPayloadSize)` to split payloads larger than
+`maxChunkPayloadSize` across continuation chunks.
 
 A text record for `"hello"` in `en` therefore encodes as:
 
@@ -167,10 +169,11 @@ TextRecord text = TextRecord.Parse(record);
 // text.Text == "中文", text.Language == "zh", text.IsUtf16 == true
 ```
 
-Payload layout: one status byte (bit 7 = UTF-16, bits 5..0 = language length), the
-ASCII language tag ([RFC 5646](https://datatracker.ietf.org/doc/html/rfc5646), at most
-63 characters), then the text. UTF-16 is big-endian without a BOM, as required by the
-[Text RTD](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_Text_1.0.pdf).
+Payload layout: one status byte (bit 7 = UTF-16, bit 6 = RFU 0, bits 5..0 = language length),
+the ASCII language tag ([RFC 5646](https://datatracker.ietf.org/doc/html/rfc5646), at most
+63 characters), then the text. `ToNdefRecord` emits UTF-16 big-endian without a BOM; `TryParse`
+accepts UTF-16BE (with or without `FE FF` BOM) as well as UTF-16LE with `FF FE` BOM, and
+validates UTF-8 / UTF-16 / ASCII language bytes strictly.
 
 `TryParse` returns `false` for a non-text record, a truncated payload or invalid text
 bytes; `Parse` throws `NfcProtocolException` in those cases.
@@ -246,7 +249,7 @@ The container holds TLVs; only the NDEF TLV (`0x03`) carries the message.
 | `0xFE` | `NdefTlv.Terminator` | end of TLVs |
 
 Length is one byte for values ≤ 254, otherwise `0xFF` followed by a two-byte
-big-endian length.
+big-endian length up to `NdefTlvCodec.MaxMessageLength` (`0xFFFE`; `0xFFFF` is reserved).
 
 ```csharp
 // Reading: memory starts after the 4 CC bytes
@@ -260,7 +263,10 @@ byte[] container = NdefTlvCodec.Encode(message, capacity);
 ```
 
 `Encode` writes the TLV, then `0xFE` if a byte is left, then zero padding. It throws
-`NfcProtocolException` when the message plus length field does not fit in `capacity`.
+`NfcProtocolException` when the message exceeds `MaxMessageLength` or does not fit in
+`capacity`. `TryRead` throws `NfcProtocolException` if an NDEF TLV (`0x03`) has a
+truncated length, uses reserved length `0xFFFF`, or declares more bytes than remain in
+the buffer.
 
 ### `NdefTag`
 

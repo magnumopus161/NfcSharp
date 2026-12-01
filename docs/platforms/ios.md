@@ -96,10 +96,11 @@ expose the UID through an NDEF session.
 
 | CoreNFC tag kind | `Technologies` | Transceiver | NDEF |
 | --- | --- | --- | --- |
-| `MiFare` | `NfcA \| MifareUltralight \| Ndef` | `SendMiFareCommand` (`Transparent`) | yes |
+| `MiFare` (Ultralight) | `NfcA \| MifareUltralight \| Ndef` | `SendMiFareCommand` (`Transparent`) | yes |
+| `MiFare` (other) | `NfcA \| Ndef` | `SendMiFareCommand` (`Transparent`) | yes |
 | `Iso7816Compatible` | `IsoDep \| Ndef` | `SendCommand` (`Transparent`) | yes |
-| `Iso15693` | `NfcV \| Ndef` | `SendRequest` (`None`) | yes |
-| `FeliCa` | `NfcF` | not exposed | no |
+| `Iso15693` | `NfcV \| Ndef` | `SendRequest` (`None`, iOS 14+) | yes |
+| `FeliCa` | `NfcF` (UID from `CurrentIdm`) | not exposed | no |
 
 `IosNfcTag.CreateTransceiver` throws `NfcTagLostException` when
 `INFCTag.Available` is false.
@@ -136,10 +137,14 @@ future ISO 15693 driver treat iOS like Android `NfcV`.
   the app's responsibility.
 - `NFCTagReaderSession` requires the `TAG` entitlement and a foreground app; iOS shows
   its own sheet, so there is no UI to compose.
-- FeliCa tags are mapped but expose no transceiver.
+- FeliCa tags expose their IDm (`CurrentIdm`) as `Uid`, but no transceiver.
+- ISO 15693 raw transceive (`SendRequest`) requires iOS 14+; on iOS 13, `Iso15693` tags
+  expose NDEF only.
+- `IosNdefTag.ReadAsync` maps CoreNFC's zero-length NDEF error and empty messages to
+  `null`, matching `INdefTag`.
 - Tag handles become invalid when the CoreNFC session is invalidated; do not cache an
   `IosNfcTag` across sessions.
-- The iOS project cannot be built on Windows or Linux.
+- The iOS project cannot be built on Windows or Linux without Xcode/workload support.
 
 ## Threading
 

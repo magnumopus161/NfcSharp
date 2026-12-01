@@ -30,11 +30,12 @@ src/
   NfcSharp.Platform.iOS/     CoreNFC adapters
 tests/
   NfcSharp.Ndef.Tests/
+  NfcSharp.PropertyBased.Tests/
   NfcSharp.Protocols.Tests/
   NfcSharp.Tags.Tests/
 ```
 
-Only the core five projects and the three test projects are in `NfcSharp.slnx`.
+Only the core five projects and the four test projects are in `NfcSharp.slnx`.
 Platform projects are excluded so the solution builds without mobile workloads.
 
 ## Conventions

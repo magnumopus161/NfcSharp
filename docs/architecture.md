@@ -23,8 +23,8 @@ everything that cannot be is a thin adapter.
              └──────────────────────────────────────────────┘
                                      ▲
              ┌───────────────────────┴──────────────────────┐
-  wire       │ NfcSharp.Protocols: CRC-16/X-25, CRC-8, APDU,│
-  formats    │ ISO 14443-3A, ISO 15693                      │
+  wire       │ NfcSharp.Protocols: CRC-16 (X-25 & CRC_A),  │
+  formats    │ APDU, ISO 14443-3A, ISO 15693               │
              └──────────────────────────────────────────────┘
 ```
 
@@ -90,8 +90,7 @@ The messiest cross-platform detail is who appends the
 
 | Transport | `CrcHandling` |
 | --- | --- |
-| Android `NfcA`, `IsoDep`, `NfcB`, `NfcF`, `MifareUltralight` | `Transparent` |
-| Android `NfcV` | `None` |
+| Android `NfcA`, `IsoDep`, `NfcB`, `NfcF`, `NfcV`, `MifareUltralight` | `Transparent` |
 | iOS `SendMiFareCommand` | `Transparent` |
 | iOS ISO 7816 `SendCommand` | `Transparent` |
 | iOS ISO 15693 `SendRequest` | `None` |

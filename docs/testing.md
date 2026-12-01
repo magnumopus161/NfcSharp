@@ -17,13 +17,15 @@ dotnet test tests/NfcSharp.Ndef.Tests --collect:"XPlat Code Coverage"
 ```
 
 Test projects use xUnit (`xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk`,
-`coverlet.collector`, all centrally versioned in `Directory.Packages.props`).
+`coverlet.collector`) and `CsCheck` for property-based tests (all centrally versioned in
+`Directory.Packages.props`).
 
 | Project | References |
 | --- | --- |
 | `tests/NfcSharp.Ndef.Tests` | Abstractions, Ndef |
 | `tests/NfcSharp.Protocols.Tests` | Abstractions, Protocols |
 | `tests/NfcSharp.Tags.Tests` | Abstractions, Ndef, Protocols, Tags, Testing |
+| `tests/NfcSharp.PropertyBased.Tests` | Abstractions, Ndef, Protocols, Tags, Testing |
 
 ## In-memory doubles
 
@@ -50,8 +52,10 @@ builds a CRC-framed response when the fake is configured with `CrcHandling.None`
 ### `FakeNtag21xTag` — full NTAG21x emulator
 
 The workhorse of the suite: it implements `GET_VERSION`, `READ` (16 bytes, zero padded
-past the end of memory), `WRITE` (rejects pages before 3 and at/after `TotalPages`),
-`READ_CNT`, `PWD_AUTH`, and `READ_SIG`, all with real CRC handling.
+past the end of memory, rejecting `page >= TotalPages`), `WRITE` (rejects pages before 3,
+at/after `TotalPages`, and password-protected pages before `PWD_AUTH`, with OTP bit
+irreversibility on page 3), `READ_CNT`, `PWD_AUTH`, and `READ_SIG`, all with `CRC_A`
+handling.
 
 ```csharp
 var fake = new FakeNtag21xTag(Ntag21xVariant.Ntag216);   // NTAG213 by default
@@ -95,8 +99,10 @@ Assert.Equal(1, scanner.DisposedSessions);            // after sessions are disp
 scanner.Availability = NfcAvailability.Unsupported;   // TryScanAsync → null
 ```
 
-An empty queue throws `NfcScanTimeoutException`, mirroring a timed-out scan.
-`ScanContinuouslyAsync` yields until the queue is empty or the token is cancelled.
+An empty (or non-matching) queue throws `NfcScanTimeoutException`, mirroring a timed-out
+scan. Both `ScanAsync` and `ScanContinuouslyAsync` validate `NfcScanOptions`, check
+`Availability`, and filter queued tags by `options.Polling`; `ScanContinuouslyAsync`
+yields matching tags until the queue is empty or the token is cancelled.
 
 ## Test patterns
 
@@ -131,15 +137,17 @@ grouped in classes named after the unit (`NdefMessageCodecTests`, `Ntag21xTests`
 
 ## Current status
 
-`dotnet test NfcSharp.slnx` passes all 97 tests:
+`dotnet test NfcSharp.slnx` passes all **161** tests:
 
 | Project | Result |
 | --- | --- |
-| `NfcSharp.Protocols.Tests` | 16/16 |
-| `NfcSharp.Ndef.Tests` | 49/49 |
-| `NfcSharp.Tags.Tests` | 32/32 |
+| `NfcSharp.Protocols.Tests` | 31/31 |
+| `NfcSharp.Ndef.Tests` | 77/77 |
+| `NfcSharp.Tags.Tests` | 44/44 |
+| `NfcSharp.PropertyBased.Tests` | 9/9 |
 
-Coverage includes NDEF encoding/decoding (golden bytes, round-trips, chunking, malformed
-input), well-known records, the fluent builders and defensive copying, Type 2 capability
-container and TLV storage, protocol primitives, the NTAG21x driver in both CRC modes, and
-scanner behaviour.
+Coverage includes NDEF encoding/decoding (golden bytes, round-trips, chunked encoding
+and reassembly, malformed input), well-known records, the fluent builders and defensive
+copying, Type 2 capability container and TLV storage, protocol primitives (`CRC_A`,
+CRC-16/X-25, APDUs, ISO 14443-3A SAK, ISO 15693), the NTAG21x driver in both CRC modes,
+property-based invariants, and scanner behaviour.

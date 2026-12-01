@@ -68,8 +68,9 @@ a tag reference after the loop iteration if you also dispose the scanner.
 | `PreferNdefSession` | Android-only concept is irrelevant; reader mode always gives raw access |
 | `KeepSessionOpen` | continuous scanning always keeps the session open between tags |
 
-Reader mode is always enabled with `NoPlatformSounds | SkipNdefCheck` plus a 500 ms
-presence-check delay.
+Reader mode is always enabled with `NoPlatformSounds` plus a 500 ms presence-check delay
+(without `SkipNdefCheck`, so `Ndef` and `NdefFormatable` remain available alongside raw
+technologies).
 
 ## Sessions and lifetime
 
@@ -110,21 +111,24 @@ it throws `NfcUnsupportedException` naming the UID and platform type otherwise.
 
 | Technology | `CrcHandling` |
 | --- | --- |
-| `NfcA`, `IsoDep`, `NfcB`, `NfcF`, `MifareUltralight` | `Transparent` |
-| `NfcV` | `None` |
+| `NfcA`, `IsoDep`, `NfcB`, `NfcF`, `NfcV`, `MifareUltralight` | `Transparent` |
 
-Android's controller appends and validates CRC_A for NFC-A style traffic, while
-`NfcV.transceive` expects the caller to supply the ISO 15693 CRC and returns it in the
-response. Drivers read this flag, so `Ntag21xTag` needs no Android-specific code.
+Android's controller appends and validates the CRC for all of these transports, including
+`NfcV` (ISO 15693). Drivers read this flag, so `Ntag21xTag` and ISO 15693 callers work
+across platforms without hardcoding CRC behavior.
 
 ### NDEF
 
 `AndroidNdefTag` wraps `Ndef`/`NdefFormatable`:
 
+- All blocking NDEF operations run via `Task.Run` off the caller thread, connecting lazily
+  only when `!tech.IsConnected`.
 - `ReadAsync` parses Android's `NdefMessage` bytes with `NdefMessage.Parse` and
   translates `FormatException` into `NfcProtocolException`.
-- `WriteAsync` uses `WriteNdefMessage`, or `Format` on an `NdefFormatable` tag.
-- `MakeReadOnlyAsync` uses `MakeReadOnly`, or `FormatReadOnly` with an empty record.
+- `WriteAsync` uses `WriteNdefMessage`, or `Format` on an `NdefFormatable` tag (then
+  refreshes the `Ndef` handle).
+- `MakeReadOnlyAsync` checks `MakeReadOnly()` and throws `NfcProtocolException` if Android
+  returns `false`, or uses `FormatReadOnly` with an empty record.
 - `IOException` becomes `NfcTagLostException`; Android `FormatException` becomes
   `NfcProtocolException`.
 
@@ -147,9 +151,7 @@ starting when the token is already cancelled.
 ## Practical notes
 
 - Reader mode suppresses platform sounds; play your own cue if you need one.
-- `SkipNdefCheck` avoids the platform NDEF probe, which is why raw access is available
-  immediately.
 - A tag discovered through an intent filter (`NfcAdapter.ACTION_TAG_DISCOVERED`) is
   **not** wrapped by this backend; use reader mode, which is what the scanner does.
-- Keep one operation in flight per tag. Reader mode invalidates the tag when it is
-  disabled.
+- Disposing the returned `NfcTagSession` closes the tag's technology handles (and
+  disables reader mode in single-shot `ScanAsync`). Keep one operation in flight per tag.

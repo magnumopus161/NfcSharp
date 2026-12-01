@@ -50,9 +50,9 @@ Ntag21xTag known = Ntag21xTag.Open(session.Tag, Ntag21xVariant.Ntag216);
 bool candidate = Ntag21xTag.IsCandidate(session.Tag);
 ```
 
-`ConnectAsync` sends `GET_VERSION`, requires vendor id `0x04` (NXP) and a storage byte
-of `0x0C`/`0x0E`/`0x0F`; anything else throws `NfcUnsupportedException` carrying the
-decoded version string.
+`ConnectAsync` sends `GET_VERSION`, requires vendor id `0x04` (NXP), product type
+`0x04` (NTAG) and a storage byte of `0x0F`/`0x11`/`0x13` (NTAG213/215/216); anything else
+throws `NfcUnsupportedException` carrying the decoded version string.
 
 ## Commands
 
@@ -149,8 +149,8 @@ The driver reads `INfcTransceiver.CrcHandling` on every exchange:
 
 - `Transparent` — the transport appends and validates the CRC. The driver sends the
   bare command and uses the response as-is (Android `NfcA`, iOS `SendMiFareCommand`).
-- `None` — the driver appends `Crc16.WithCrc(...)` and strips the trailing CRC from
-  responses. A four-bit NAK without a valid CRC becomes
+- `None` — the driver appends `Crc16.WithCrcA(...)` (`CRC_A`) and strips the trailing CRC
+  from responses. A four-bit NAK without a valid CRC becomes
   `NfcUnexpectedResponseException` ("NTAG21x command failed (NAK 0x…)"). A transport
   that expects caller-supplied CRCs is the default for the in-memory fake.
 
