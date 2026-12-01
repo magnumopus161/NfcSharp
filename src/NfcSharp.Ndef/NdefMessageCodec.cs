@@ -15,19 +15,50 @@ public static class NdefMessageCodec
     private const byte FlagIdLength = 0x08;
     private const byte FlagTnfMask = 0x07;
 
-    /// <summary>Serializes a message into a single, unchunked NDEF message.</summary>
-    public static byte[] Encode(NdefMessage message)
+    /// <summary>Serializes a message into an unchunked NDEF message.</summary>
+    public static byte[] Encode(NdefMessage message) => EncodeCore(message, maxChunkPayloadSize: null);
+
+    /// <summary>Serializes a message, splitting payloads larger than <paramref name="maxChunkPayloadSize"/>.</summary>
+    /// <param name="message">The message to serialize.</param>
+    /// <param name="maxChunkPayloadSize">Maximum payload bytes in each chunk; must be positive.</param>
+    public static byte[] Encode(NdefMessage message, int maxChunkPayloadSize)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxChunkPayloadSize);
+        return EncodeCore(message, maxChunkPayloadSize);
+    }
+
+    private static byte[] EncodeCore(NdefMessage message, int? maxChunkPayloadSize)
     {
         ArgumentNullException.ThrowIfNull(message);
 
         var writer = new ArrayBufferWriter<byte>(EstimateSize(message));
         for (int i = 0; i < message.Records.Count; i++)
         {
-            EncodeRecord(
-                message.Records[i],
-                messageBegin: i == 0,
-                messageEnd: i == message.Records.Count - 1,
-                writer);
+            var record = message.Records[i];
+            if (maxChunkPayloadSize is not int chunkSize || record.Payload.Length <= chunkSize)
+            {
+                EncodeRecord(record, i == 0, i == message.Records.Count - 1, writer);
+                continue;
+            }
+
+            var payload = record.Payload.Span;
+            int offset = 0;
+            bool firstChunk = true;
+            while (offset < payload.Length)
+            {
+                int length = Math.Min(chunkSize, payload.Length - offset);
+                bool finalChunk = offset + length == payload.Length;
+                EncodeChunk(
+                    record,
+                    payload.Slice(offset, length),
+                    firstChunk,
+                    finalChunk,
+                    messageBegin: i == 0 && firstChunk,
+                    messageEnd: i == message.Records.Count - 1 && finalChunk,
+                    writer);
+                offset += length;
+                firstChunk = false;
+            }
         }
 
         return writer.WrittenSpan.ToArray();
@@ -60,6 +91,13 @@ public static class NdefMessageCodec
             bool isShort = (flags & FlagShortRecord) != 0;
             bool hasId = (flags & FlagIdLength) != 0;
             bool isChunked = (flags & FlagChunk) != 0;
+            bool isMessageBegin = (flags & FlagMessageBegin) != 0;
+            bool isMessageEnd = (flags & FlagMessageEnd) != 0;
+
+            if (isMessageBegin != (records.Count == 0 && !chunkActive))
+            {
+                throw new NfcProtocolException("NDEF message-begin flag is invalid for this record.");
+            }
 
             if (tnf == NdefTnf.Reserved)
             {
@@ -125,38 +163,34 @@ public static class NdefMessageCodec
             var payload = data.Slice(offset, payloadLength);
             offset += payloadLength;
 
-            if (isChunked)
+            if (chunkActive)
             {
-                if (!chunkActive)
+                if (tnf != NdefTnf.Unchanged || typeLength != 0 || hasId || isMessageBegin)
                 {
-                    chunkActive = true;
-                    chunkTnf = tnf;
-                    chunkType = type.ToArray();
-                    chunkId = id.ToArray();
-                    chunkPayload = new MemoryStream();
-                }
-                else if (tnf != NdefTnf.Unchanged)
-                {
-                    throw new NfcProtocolException("Continuation chunk must use TNF Unchanged.");
+                    throw new NfcProtocolException(
+                        "Continuation chunks must use TNF Unchanged and omit type, id, and message-begin.");
                 }
 
                 chunkPayload.Write(payload);
+                if (!isChunked)
+                {
+                    CompleteChunkedRecord(records, chunkTnf, chunkType, chunkId, chunkPayload);
+                    chunkActive = false;
+                }
             }
-            else if (chunkActive)
+            else if (isChunked)
             {
-                if (tnf != NdefTnf.Unchanged)
+                if (tnf == NdefTnf.Unchanged)
                 {
-                    throw new NfcProtocolException("Final chunk must use TNF Unchanged.");
+                    throw new NfcProtocolException("The first chunk cannot use TNF Unchanged.");
                 }
 
+                chunkActive = true;
+                chunkTnf = tnf;
+                chunkType = type.ToArray();
+                chunkId = id.ToArray();
+                chunkPayload = new MemoryStream();
                 chunkPayload.Write(payload);
-                records.Add(new NdefRecord(
-                    chunkTnf,
-                    chunkType,
-                    chunkPayload.ToArray(),
-                    chunkId));
-                chunkActive = false;
-                chunkPayload.Dispose();
             }
             else
             {
@@ -168,12 +202,12 @@ public static class NdefMessageCodec
                 records.Add(new NdefRecord(tnf, type.ToArray(), payload.ToArray(), id.ToArray()));
             }
 
-            sawMessageEnd = (flags & FlagMessageEnd) != 0;
-
-            if (sawMessageEnd && isChunked)
+            if (isMessageEnd && (isChunked || chunkActive))
             {
                 throw new NfcProtocolException("NDEF message ends inside a chunked record.");
             }
+
+            sawMessageEnd = isMessageEnd;
         }
 
         if (chunkActive)
@@ -199,15 +233,52 @@ public static class NdefMessageCodec
         return new NdefMessage(records);
     }
 
+    private static void CompleteChunkedRecord(
+        List<NdefRecord> records,
+        NdefTnf tnf,
+        byte[] type,
+        byte[] id,
+        MemoryStream payload)
+    {
+        records.Add(new NdefRecord(tnf, type, payload.ToArray(), id));
+        payload.Dispose();
+    }
+
+    private static void EncodeChunk(
+        NdefRecord record,
+        ReadOnlySpan<byte> payload,
+        bool firstChunk,
+        bool finalChunk,
+        bool messageBegin,
+        bool messageEnd,
+        ArrayBufferWriter<byte> writer)
+    {
+        var type = firstChunk ? record.Type.Span : ReadOnlySpan<byte>.Empty;
+        var id = firstChunk ? record.Id.Span : ReadOnlySpan<byte>.Empty;
+        var tnf = firstChunk ? record.Tnf : NdefTnf.Unchanged;
+        WriteRecord(tnf, type, id, payload, messageBegin, messageEnd, chunked: !finalChunk, writer);
+    }
+
     private static void EncodeRecord(
         NdefRecord record,
         bool messageBegin,
         bool messageEnd,
         ArrayBufferWriter<byte> writer)
     {
-        var payload = record.Payload.Span;
-        var type = record.Type.Span;
-        var id = record.Id.Span;
+        WriteRecord(record.Tnf, record.Type.Span, record.Id.Span, record.Payload.Span,
+            messageBegin, messageEnd, chunked: false, writer);
+    }
+
+    private static void WriteRecord(
+        NdefTnf tnf,
+        ReadOnlySpan<byte> type,
+        ReadOnlySpan<byte> id,
+        ReadOnlySpan<byte> payload,
+        bool messageBegin,
+        bool messageEnd,
+        bool chunked,
+        ArrayBufferWriter<byte> writer)
+    {
 
         if (type.Length > byte.MaxValue)
         {
@@ -222,7 +293,7 @@ public static class NdefMessageCodec
         var isShort = payload.Length <= byte.MaxValue;
         var hasId = id.Length > 0;
 
-        var flags = (byte)record.Tnf;
+        var flags = (byte)tnf;
         if (messageBegin)
         {
             flags |= FlagMessageBegin;
@@ -241,6 +312,11 @@ public static class NdefMessageCodec
         if (hasId)
         {
             flags |= FlagIdLength;
+        }
+
+        if (chunked)
+        {
+            flags |= FlagChunk;
         }
 
         var headerSize = 1 + 1 + (isShort ? 1 : 4) + (hasId ? 1 : 0);
@@ -279,7 +355,14 @@ public static class NdefMessageCodec
         int size = 0;
         foreach (var record in message.Records)
         {
-            size += 3 + record.Type.Length + record.Id.Length + record.Payload.Length + 3;
+            var payloadLength = record.Payload.Length;
+            var headerSize = 2 + (payloadLength <= byte.MaxValue ? 1 : 4);
+            if (!record.Id.IsEmpty)
+            {
+                headerSize++;
+            }
+
+            size += headerSize + record.Type.Length + record.Id.Length + payloadLength;
         }
 
         return size;
