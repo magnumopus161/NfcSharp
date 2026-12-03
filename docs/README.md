@@ -13,6 +13,7 @@ use the pages below.
 | [platforms/ios.md](platforms/ios.md) | wire the CoreNFC adapters into an app |
 | [testing.md](testing.md) | test NFC code without hardware |
 | [contributing.md](contributing.md) | build, follow the conventions and add a driver, record type or platform |
+| [specs/NFCForum-TS-NDEF_1.0.md](specs/NFCForum-TS-NDEF_1.0.md) | NDEF 1.0 technical reference linked to NfcSharp's implementation and tests |
 | [commits/](commits/) | follow the library as it was built, one reviewed commit at a time |
 
 ## Suggested reading order

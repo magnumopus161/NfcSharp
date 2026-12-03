@@ -302,7 +302,7 @@ implementation (see [tags-ntag21x.md](tags-ntag21x.md)).
 
 | Specification | Used for |
 | --- | --- |
-| [NFC Forum, NDEF 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-NDEF_1.0.pdf) | TNF values, record header, chunking |
+| [NFC Forum, NDEF 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-NDEF_1.0.pdf) ([implementation map](specs/NFCForum-TS-NDEF_1.0.md)) | TNF values, record header, chunking |
 | [NFC Forum, Text RTD 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_Text_1.0.pdf) | status byte, UTF-8/UTF-16BE, language length |
 | [NFC Forum, URI RTD 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_URI_1.0.pdf) | identifier-code prefix table |
 | [NFC Forum, RTD 1.0](https://github.com/haldean/ndef/blob/master/docs/NFCForum-TS-RTD_1.0.pdf) | well-known type names `T`, `U` and external types |
